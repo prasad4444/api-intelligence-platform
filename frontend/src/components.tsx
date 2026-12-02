@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { X, Plus, ChevronRight } from "lucide-react";
 import { pretty, type Row } from "./api";
 export function Badge({
@@ -220,5 +220,27 @@ export function Field({
       <span>{label}</span>
       {children}
     </label>
+  );
+}
+/** Shimmering stand-in shown while content loads, instead of a blank wait. */
+export function Skeleton({
+  className = "",
+  style,
+}: {
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <div className={"skeleton " + className} style={style} aria-hidden="true" />
+  );
+}
+/** Three bouncing dots shown while the assistant is thinking/streaming. */
+export function TypingDots() {
+  return (
+    <span className="typing-dots" aria-label="Thinking">
+      <i />
+      <i />
+      <i />
+    </span>
   );
 }

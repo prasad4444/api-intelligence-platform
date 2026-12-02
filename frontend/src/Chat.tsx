@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ExternalLink, ListChecks, MessageSquarePlus,
+  ExternalLink, ListChecks, Loader2, MessageSquarePlus,
   Pencil, Paperclip, Send, Square, Trash2, X,
 } from "lucide-react";
 import {
@@ -8,7 +8,7 @@ import {
   type ChatConversation, type ChatMessage, type ChatPreview, type ChatProvider,
   type ChatStreamEvent, type JiraSearchResult, type Row,
 } from "./api";
-import { Badge, Field, Panel } from "./components";
+import { Badge, Field, Panel, TypingDots } from "./components";
 import { listOperations } from "./endpoint-model";
 import { api as monitoringApi } from "./monitoring-api";
 
@@ -277,7 +277,7 @@ export function ChatPanel({ spec }: { spec?: Row }) {
           {streaming && (
             <div className="chat-message assistant">
               <div className="chat-bubble">
-                {streaming.text || "…"}
+                {streaming.text || <TypingDots />}
                 {streaming.task && <div className="chat-task-card">
                   <ListChecks size={15} /> Task {streaming.task.status}
                   {streaming.task.url && <a href={streaming.task.url} target="_blank" rel="noreferrer">Open session <ExternalLink size={12} /></a>}
@@ -370,7 +370,7 @@ export function ChatPanel({ spec }: { spec?: Row }) {
             ) : (
               <button className="primary" disabled={!!busy || !prompt.trim() || !connectionId}
                 onClick={() => void doPreview()}>
-                {busy === "preview" ? "Preparing…" : <><Send size={15} /> Send</>}
+                {busy === "preview" ? <><Loader2 size={15} className="spin" /> Preparing…</> : <><Send size={15} /> Send</>}
               </button>
             )}
           </div>
