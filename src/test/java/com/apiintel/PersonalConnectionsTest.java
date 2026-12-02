@@ -59,7 +59,7 @@ class PersonalConnectionsTest {
       .thenAnswer(a -> java.net.URI.create(a.getArgument(0)));
     var approved = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
     integrations = new IntegrationService(store, vault, guard, approved, "http://localhost:18080");
-    connections = new ConnectionService(store, vault, users, integrations, approved);
+    connections = new ConnectionService(store, vault, users, integrations, approved, org.mockito.Mockito.mock(com.apiintel.audit.AuditService.class));
     discovery = new DiscoveryService(store, vault, connections, approved);
     replay = new ReplayService(store, vault, connections, approved);
     discovery.transport((url, interactive, cancelled, approve) -> {
@@ -116,7 +116,7 @@ class PersonalConnectionsTest {
       .thenAnswer(a -> java.net.URI.create(a.getArgument(0)));
     var approved2 = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
     var integrations2 = new IntegrationService(store, vault, guard, approved2, "http://localhost:18080");
-    var connections2 = new ConnectionService(store, vault, users, integrations2, approved2);
+    var connections2 = new ConnectionService(store, vault, users, integrations2, approved2, org.mockito.Mockito.mock(com.apiintel.audit.AuditService.class));
     var replay2 = new ReplayService(store, vault, connections2, approved2);
     asUser("alice", "DEVELOPER");
     var result = replay2.replay(captureId, store.parse("{}"), "alice");

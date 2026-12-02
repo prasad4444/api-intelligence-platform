@@ -48,14 +48,25 @@ public class ConnectionController {
   @PostMapping("/{id}/reconnect")
   @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
   public ObjectNode reconnect(@PathVariable String id, @RequestBody ObjectNode body, Principal principal) {
-    body.put("id", id);
-    return connections.connect(body, principal.getName());
+    return connections.reconnect(id, body, principal.getName());
   }
 
   @DeleteMapping("/{id}")
   @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
   public ObjectNode disconnect(@PathVariable String id, Principal principal) {
     return connections.disconnect(id, principal.getName());
+  }
+
+  @PostMapping("/{id}/delete")
+  @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
+  public ObjectNode delete(@PathVariable String id, Principal principal) {
+    return connections.deleteConnection(id, principal.getName());
+  }
+
+  @PostMapping("/dedupe")
+  @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
+  public ObjectNode dedupe(Principal principal) {
+    return connections.dedupeMine(principal.getName());
   }
 
   @GetMapping("/{id}")

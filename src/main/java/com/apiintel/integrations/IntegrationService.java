@@ -203,9 +203,9 @@ public class IntegrationService {
         throw new IllegalArgumentException("Use HTTPS for company connections that send credentials");
       }
     }
-    if (type.equals("JIRA_TOKEN") && (!c.path("provider").asText().equals("jira") ||
+    if (type.equals("JIRA_TOKEN") && (!Set.of("jira", "confluence").contains(c.path("provider").asText()) ||
         c.path("jiraEmail").asText().isBlank())) {
-      throw new IllegalArgumentException("Enter the Atlassian account email for a Jira Cloud API token");
+      throw new IllegalArgumentException("Enter the Atlassian account email for a Jira or Confluence Cloud API token");
     }
     approved.approve(c.path("baseUrl").asText());
     return store.save("integrations", c, actor);
@@ -310,6 +310,20 @@ public class IntegrationService {
     return call(c, method, path, payload, actor, false);
   }
 
+  /** A provider response together with its headers (e.g. GitHub's {@code x-oauth-scopes}). */
+  public record CallResult(JsonNode body, HttpHeaders headers) {}
+
+  /** Like {@link #call(ObjectNode, String, String, JsonNode, String)} but also returns the response headers. */
+  public CallResult callWithHeaders(
+    ObjectNode c,
+    String method,
+    String path,
+    JsonNode payload,
+    String actor
+  ) {
+    return callWithHeaders(c, method, path, payload, actor, false);
+  }
+
   public JsonNode callAi(ObjectNode config, JsonNode payload, String actor) {
     if (config.path("aiRequiresApproval").asBoolean() || !AiEndpointSettings.method(config).equals("POST")) {
       throw new IllegalArgumentException("This endpoint cannot generate a test draft synchronously");
@@ -379,8 +393,8 @@ public class IntegrationService {
     long started = System.nanoTime();
     store.audit(actor, "integration:POST", c.path("id").asText());
     boolean dispatched = false;
+    var credentials = new HttpHeaders();
     try {
-      var credentials = new HttpHeaders();
       auth(c, credentials);
       if (ai) AiEndpointSettings.apply(c, credentials, vault);
       credentials.remove(HttpHeaders.CONTENT_TYPE);
@@ -444,7 +458,9 @@ public class IntegrationService {
         case 429 -> "the provider rate limit was reached";
         default -> "check the configured endpoint and multipart form fields";
       };
-      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice);
+      String detail = providerDetail(e, credentials);
+      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice
+        + (detail.isEmpty() ? "" : " Provider response: " + detail));
     } catch (IllegalArgumentException e) {
       if (dispatched) outbound.result(id, "connector", "POST", uri, 0, "none", started, OutboundLog.failure(e));
       else outbound.rejected("connector", "connector_credential", e);
@@ -456,8 +472,12 @@ public class IntegrationService {
   }
 
   private JsonNode call(ObjectNode c, String method, String path, JsonNode payload, String actor, boolean ai) {
+    return callWithHeaders(c, method, path, payload, actor, ai).body();
+  }
+
+  private CallResult callWithHeaders(ObjectNode c, String method, String path, JsonNode payload, String actor, boolean ai) {
     if (payload != null && multipart(c)) {
-      return callMultipart(c, path, payload, actor, ai);
+      return new CallResult(callMultipart(c, path, payload, actor, ai), new HttpHeaders());
     }
     URI uri = checkedTarget(c, path);
     String verb = HttpMethod.valueOf(method).name();
@@ -466,12 +486,12 @@ public class IntegrationService {
     store.audit(actor, "integration:" + verb, c.path("id").asText());
     if (c.path("authType").asText().equals("WINDOWS")) {
       if (windows == null) throw new IllegalArgumentException("Windows authentication transport is unavailable");
-      return windows.call(c, uri, verb, payload);
+      return new CallResult(windows.call(c, uri, verb, payload), new HttpHeaders());
     }
 
     boolean dispatched = false;
+    var credentials = new HttpHeaders();
     try {
-      var credentials = new HttpHeaders();
       auth(c, credentials);
       if (ai) AiEndpointSettings.apply(c, credentials, vault);
       outbound.start("connector", verb, uri, OutboundLog.scheme(credentials.getFirst(HttpHeaders.AUTHORIZATION)),
@@ -512,7 +532,7 @@ public class IntegrationService {
       if (driftMonitor != null) {
         try { driftMonitor.onSuccess(c, parsed); } catch (RuntimeException ignored) {}
       }
-      return parsed;
+      return new CallResult(parsed, entity.getHeaders());
     } catch (WebClientResponseException e) {
       int status = e.getStatusCode().value();
       if (driftMonitor != null) {
@@ -528,7 +548,9 @@ public class IntegrationService {
         case 429 -> "the provider rate limit was reached";
         default -> "check the configured endpoint and request payload";
       };
-      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice);
+      String detail = providerDetail(e, credentials);
+      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice
+        + (detail.isEmpty() ? "" : " Provider response: " + detail));
     } catch (IllegalArgumentException e) {
       if (dispatched) outbound.result(id, "connector", verb, uri, 0, "none", started, OutboundLog.failure(e));
       else outbound.rejected("connector", "connector_credential", e);
@@ -552,6 +574,28 @@ public class IntegrationService {
   private String redact(String text, String secret) {
     String quoted = TextNode.valueOf(secret).toString();
     return text.replace(secret, "REDACTED").replace(quoted.substring(1, quoted.length() - 1), "REDACTED");
+  }
+
+  /**
+   * Provider error detail for a failed call: the provider's response body
+   * (e.g. Atlassian's {@code errorMessages}), redacted of any credential
+   * material and truncated, so the real provider message survives in
+   * {@code lastError} instead of being discarded. Returns "" when the
+   * provider sent no body.
+   */
+  private String providerDetail(WebClientResponseException e, HttpHeaders credentials) {
+    String body = e.getResponseBodyAsString();
+    if (body == null || body.isBlank()) return "";
+    String detail = body;
+    if (credentials != null) {
+      for (var header : credentials.entrySet()) for (String value : header.getValue()) {
+        if (value.isBlank()) continue;
+        detail = redact(detail, value);
+        if (value.matches("(?i)^(Bearer|Basic) .+")) detail = redact(detail, value.substring(value.indexOf(' ') + 1));
+      }
+    }
+    detail = detail.replaceAll("\\s+", " ").trim();
+    return detail.length() > 500 ? detail.substring(0, 500) : detail;
   }
 
   public Map<String,Object> checkWindows(String id) {
