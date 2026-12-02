@@ -179,6 +179,19 @@ public class JiraService implements IntegrationService.PersonalConnectionExecuto
       || "OAUTH".equals(connection.path("authType").asText(""));
   }
 
+  /**
+   * OAuth 3LO identity probe used by {@link ConnectionService#verify} (D1):
+   * refreshes the token, routes via
+   * {@code api.atlassian.com/ex/jira/{cloudId}}, and calls {@code /myself}.
+   * A healthy OAuth connection must verify here instead of sending an
+   * unauthenticated request to the site URL (which always 401s and flips
+   * the connection to RECONNECT_REQUIRED).
+   */
+  public JsonNode verifyIdentity(ObjectNode connection, String username) {
+    var runtime = oauthRuntime(connection, username);
+    return integrations.call(runtime, "GET", api(connection, "/myself"), null, username);
+  }
+
   private boolean dataCenter(ObjectNode connection) {
     return "data-center".equals(connection.path("jiraDeployment").asText(""));
   }
@@ -187,7 +200,14 @@ public class JiraService implements IntegrationService.PersonalConnectionExecuto
     return "/ex/jira/" + connection.path("cloudId").asText() + "/rest/api/3" + path;
   }
 
-  private ObjectNode oauthRuntime(ObjectNode connection, String username) {
+  /**
+   * OAuth 3LO runtime for this connection: fresh token
+   * ({@link TokenRefresher#ensureFresh}), {@code api.atlassian.com} base,
+   * and the stored credential sent as a plain {@code Authorization} header.
+   * Public so {@link ConnectionService#verify} can route OAuth verification
+   * through it (D1) instead of the unauthenticated site-URL path.
+   */
+  public ObjectNode oauthRuntime(ObjectNode connection, String username) {
     try {
       refresher.ensureFresh(connection, username);
     } catch (RuntimeException e) {

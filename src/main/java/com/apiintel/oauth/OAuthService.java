@@ -29,9 +29,14 @@ import org.springframework.web.server.ResponseStatusException;
  * Generic OAuth authorization-code flow (PKCE + state) for personal
  * connections. Provider presets: jira → Atlassian 3LO, copilot → Entra v2.
  * Client id/secret come from the connection or a company OAuth app definition
- * ({@code oauthApp:true} on an integrations record). Well-known provider hosts
- * are auto-approved only while connecting that provider; everything else must
- * already be on the approved-host list.
+ * ({@code oauthApp:true} on an integrations record).
+ *
+ * <p>ADR-01 (F-SEC-01): starting a flow NEVER approves a host. The authorize
+ * URL is only handed to the user's browser (the server never fetches it);
+ * the token URL is a server-side fetch and must pass
+ * {@link ApprovedHosts#validateOutboundUrl} — a private token host needs an
+ * explicit admin approval first. The callback never marks a connection
+ * CONNECTED without verifying the fresh token (D13).
  */
 @Service
 public class OAuthService {
@@ -84,9 +89,13 @@ public class OAuthService {
       }
       return result;
     }
-    approved.approve(URI.create(preset.authorizeUrl).getHost() == null
-      ? preset.authorizeUrl : "https://" + URI.create(preset.authorizeUrl).getHost());
-    approved.approve("https://" + URI.create(preset.tokenUrl).getHost());
+    // ADR-01: only the token URL is a server-side fetch, so only it is
+    // validated here. The authorize URL is handed to the user's browser
+    // (the server never fetches it). The built-in preset token hosts
+    // (auth.atlassian.com, login.microsoftonline.com) are well-known public
+    // hosts; a custom token host must be a public host or an admin-approved
+    // private host, or this throws before any redirect is issued.
+    approved.validateOutboundUrl(preset.tokenUrl);
     String verifier = pkceVerifier();
     String state = UUID.randomUUID().toString();
     pending.values().removeIf(p -> p.expires().isBefore(Instant.now()));
@@ -145,8 +154,8 @@ public class OAuthService {
     }
     connection.put("authType", "OAUTH");
     connection.put("hasCredential", true);
-    connection.put("state", "CONNECTED");
     connection.put("lastError", "");
+    String resourcesError = null;
     if (preset.resourcesUrl != null) {
       try {
         JsonNode resources = get(URI.create(preset.resourcesUrl), token.path("access_token").asText());
@@ -161,7 +170,48 @@ public class OAuthService {
         }
         if (sites.size() == 1) connection.put("cloudId", sites.get(0).path("id").asText());
       } catch (RuntimeException e) {
-        connection.put("lastError", "Connected, but accessible-resources failed: " + e.getMessage());
+        resourcesError = e.getMessage() == null ? "accessible-resources failed" : e.getMessage();
+      }
+    }
+    // D13: never mark CONNECTED unverified. For the Atlassian presets the
+    // fresh token is verified with an identity call on the OAuth route
+    // before the connection is marked CONNECTED. Without a selected site
+    // there is no route to verify against, so the connection stays
+    // NOT_CONNECTED until a site is chosen and the connection is tested.
+    // Other presets (copilot, custom) have no identity probe available
+    // with the granted scopes, so they keep the previous behaviour and the
+    // gap is recorded in docs/SECURITY_ARCHITECTURE.md.
+    String provider = connection.path("provider").asText();
+    if ("jira".equals(provider) || "confluence".equals(provider)) {
+      String cloudId = connection.path("cloudId").asText("");
+      if (cloudId.isBlank()) {
+        connection.put("state", "NOT_CONNECTED");
+        connection.put("verifiedIdentity", "");
+        connection.put("lastError", resourcesError == null
+          ? "Choose a site for this connection, then test it to finish verification"
+          : "Accessible-resources failed (" + resourcesError + "); choose a site, then test the connection");
+      } else {
+        String probe = "jira".equals(provider)
+          ? "/ex/jira/" + cloudId + "/rest/api/3/myself"
+          : "/ex/confluence/" + cloudId + "/wiki/rest/api/user/current";
+        try {
+          JsonNode me = get(URI.create("https://api.atlassian.com" + probe),
+            token.path("access_token").asText());
+          connection.put("state", "CONNECTED");
+          connection.put("verifiedIdentity", me.path("displayName").asText(
+            me.path("accountId").asText(me.path("email").asText(""))));
+          connection.put("lastError", "");
+        } catch (RuntimeException e) {
+          connection.put("state", "RECONNECT_REQUIRED");
+          connection.put("verifiedIdentity", "");
+          connection.put("lastError", "OAuth verification failed: "
+            + (e.getMessage() == null ? "identity check failed" : e.getMessage()));
+        }
+      }
+    } else {
+      connection.put("state", "CONNECTED");
+      if (resourcesError != null) {
+        connection.put("lastError", "Connected, but accessible-resources failed: " + resourcesError);
       }
     }
     String username = connection.path("owner").asText();
@@ -224,6 +274,9 @@ public class OAuthService {
   }
 
   private JsonNode post(URI uri, String form, String bearer) {
+    // ADR-01: the token endpoint is a server-side fetch. A private token
+    // host needs an explicit admin approval; anything else must be public.
+    approved.validateOutboundUrl(uri.toString());
     try {
       var request = HttpRequest.newBuilder(uri)
         .timeout(Duration.ofSeconds(20))
@@ -245,6 +298,8 @@ public class OAuthService {
   }
 
   private JsonNode get(URI uri, String bearer) {
+    // ADR-01: same server-side fetch check as post().
+    approved.validateOutboundUrl(uri.toString());
     try {
       var request = HttpRequest.newBuilder(uri)
         .timeout(Duration.ofSeconds(20))

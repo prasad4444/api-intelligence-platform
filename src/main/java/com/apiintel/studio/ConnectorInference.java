@@ -1,5 +1,6 @@
 package com.apiintel.studio;
 
+import com.apiintel.security.CaptureSanitizer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -89,9 +90,10 @@ public final class ConnectorInference {
           var step = steps.addObject();
           step.put("method", capture.path("method").asText("GET"));
           step.put("path", parseUrl(capture.path("url").asText()).path());
-          if (capture.has("body") && !capture.path("body").asText().isBlank()
+          String stepBody = capture.path("body").asText(capture.path("bodyPreview").asText(""));
+          if (!stepBody.isBlank()
               && capture.path("method").asText().equalsIgnoreCase("POST")) {
-            step.set("template", tryJson(capture.path("body").asText()));
+            step.set("template", tryJson(stepBody));
           }
           step.putObject("capture").put("conversationId", "/" + field.replace(".", "/"));
           notes.add("Detected a preceding request that returns the conversation id: " + capture.path("url").asText());
@@ -169,6 +171,11 @@ public final class ConnectorInference {
         "none".equals(pag.path("type").asText("none")) ? "LOW" : "MEDIUM",
         capId, pag.path("pointer").asText("")));
     evidence.set("responseSchema", ev(preview == null ? "LOW" : "MEDIUM", capId, ""));
+    // Scrub before the inferred connector leaves this method: a captured
+    // body field that is really a credential must never reach the stored
+    // connection row. Removed fields are listed under sanitized.* so the
+    // review step shows what was taken out.
+    CaptureSanitizer.scrubInferred(result);
     return result;
   }
 

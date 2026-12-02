@@ -125,6 +125,20 @@ public class ConfluenceService {
   }
 
   /**
+   * OAuth 3LO identity probe used by {@link ConnectionService#verify} (D1):
+   * refreshes the token, routes via
+   * {@code api.atlassian.com/ex/confluence/{cloudId}/wiki}, and calls
+   * {@code /user/current}. See {@code JiraService.verifyIdentity} for the
+   * Jira equivalent; the {@code /wiki} segment is the route Atlassian
+   * documents for Confluence Cloud via 3LO and is still awaiting its first
+   * live-tenant confirmation (D15).
+   */
+  public JsonNode verifyIdentity(ObjectNode connection, String username) {
+    var runtime = oauthRuntime(connection, username);
+    return integrations.call(runtime, "GET", api(connection, "/user/current"), null, username);
+  }
+
+  /**
    * 3LO route for Confluence Cloud. Note the {@code /wiki} segment, which
    * Jira's route does not have. Live-check this against a real tenant on
    * first use — see the class Javadoc.
@@ -133,7 +147,14 @@ public class ConfluenceService {
     return "/ex/confluence/" + connection.path("cloudId").asText() + "/wiki/rest/api" + path;
   }
 
-  private ObjectNode oauthRuntime(ObjectNode connection, String username) {
+  /**
+   * OAuth 3LO runtime for this connection: fresh token
+   * ({@link TokenRefresher#ensureFresh}), {@code api.atlassian.com} base,
+   * and the stored credential sent as a plain {@code Authorization} header.
+   * Public so {@link ConnectionService#verify} can route OAuth verification
+   * through it (D1) instead of the unauthenticated site-URL path.
+   */
+  public ObjectNode oauthRuntime(ObjectNode connection, String username) {
     try {
       refresher.ensureFresh(connection, username);
     } catch (RuntimeException e) {

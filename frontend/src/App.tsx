@@ -24,6 +24,7 @@ import {
   MonitorSmartphone,
   Gauge,
   HeartPulse,
+  Stethoscope,
   Bell,
   BookOpen,
 } from "lucide-react";
@@ -45,6 +46,7 @@ import {
 } from "./pages";
 import { ConnectionStudio } from "./ConnectionStudio";
 import { ConnectionHealth } from "./ConnectionHealth";
+import { NetworkDiagnostics } from "./NetworkDiagnostics";
 import { KnowledgeTab, Monitoring } from "./Monitoring";
 const nav = [
   ["Dashboard", LayoutDashboard],
@@ -61,6 +63,7 @@ const nav = [
   ["Integration Hub", PlugZap],
   ["Connection Studio", MonitorSmartphone],
   ["Connection Health", HeartPulse],
+  ["Network Diagnostics", Stethoscope],
   ["Monitoring", Gauge],
   ["Admin", Settings],
 ] as const;
@@ -81,6 +84,8 @@ const descriptions: Record<string, string> = {
   "Connection Studio":
     "Pair your own apps, record flows and activate chat connectors.",
   "Connection Health": "Every connection's live status, in one place.",
+  "Network Diagnostics":
+    "What is actually blocked on this network — browser, proxy, CA, reachability — and which policy modes are active.",
   Monitoring:
     "Compare over time, schedule reports, alert on what matters, investigate with AI.",
   Admin: "Access policies, encrypted secrets and traceable changes.",
@@ -98,6 +103,7 @@ const pageKinds: Record<string, string[]> = {
   "Integration Hub": ["integrations", "events", "connections"],
   "Connection Studio": ["connections", "environments", "specs"],
   "Connection Health": ["connections"],
+  "Network Diagnostics": [],
   Monitoring: ["connections"],
   GitHub: ["integrations", "connections"],
   Admin: [],
@@ -404,6 +410,8 @@ export default function App() {
             <ConnectionStudio {...props} />
           ) : page === "Connection Health" ? (
             <ConnectionHealth {...props} />
+          ) : page === "Network Diagnostics" ? (
+            <NetworkDiagnostics {...props} />
           ) : page === "Monitoring" ? (
             <Monitoring {...props} />
           ) : (

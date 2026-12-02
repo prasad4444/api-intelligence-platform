@@ -1,6 +1,7 @@
 package com.apiintel.integrations;
 
 import com.apiintel.diagnostics.ApiRequestLog;
+import com.apiintel.policy.PolicyService;
 import com.apiintel.store.RecordStore;
 import com.apiintel.workspace.SpecService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -27,6 +28,17 @@ public class AiToolsController {
   private final ConnectionService connections;
   private final com.apiintel.chat.ChatContextService contexts;
   private final com.apiintel.chat.ConfirmationGrants grants;
+  /**
+   * Policy modes (§55). Optional injection: when Spring does not supply
+   * one, the permissive default means no modes are active and behaviour is
+   * unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
 
   public AiToolsController(
     RecordStore store,
@@ -91,7 +103,10 @@ public class AiToolsController {
     var prepared = prepare(id, input, principal.getName());
     grants.consume(input.path("confirmationId").asText(), principal.getName(), prepared.fingerprint());
     var result = store.parse("{}").put("requestId", ApiRequestLog.requestId());
-    if (prepared.connector().path("aiRequiresApproval").asBoolean()) {
+    // Policy mode (§55): MANUAL_APPROVAL_REQUIRED forces the pending-proposal
+    // path even for endpoints that do not set aiRequiresApproval themselves.
+    // NO_EXTERNAL_AI is enforced inside integrations.chat (the choke point).
+    if (prepared.connector().path("aiRequiresApproval").asBoolean() || policies.manualApprovalRequired()) {
       var proposal = integrations.proposeAi(prepared.connector(), prepared.prompt(), principal.getName());
       result.put("proposalId", proposal.path("id").asText()).put("status", "PENDING");
     } else result.set("result", integrations.chat(prepared.connector(), prepared.prompt(), principal.getName()));
