@@ -35,6 +35,13 @@ platform:
   integration-private-hosts: ${INTEGRATION_PRIVATE_HOSTS:}
   windows-auth-hosts: ${WINDOWS_AUTH_HOSTS:}
   windows-curl: ${WINDOWS_CURL:curl.exe}
+  policy:
+    # Restricted-environment policy modes (§55, F-55-01). Comma-separated
+    # mode names; empty means no modes active. Example:
+    # POLICY_MODES=NO_EXTERNAL_AI,NO_BROWSER_AUTOMATION
+    # See docs/RESTRICTED_ENVIRONMENT_MODE.md. Modes are startup
+    # configuration only — they cannot be changed through the API.
+    modes: ${POLICY_MODES:}
   scheduler:
     enabled: ${SCHEDULER_ENABLED:true}
   notify:
@@ -60,3 +67,4 @@ platform:
 logging:
   level:
     com.apiintel.diagnostics: ${APIINTEL_LOG_LEVEL:INFO}
+

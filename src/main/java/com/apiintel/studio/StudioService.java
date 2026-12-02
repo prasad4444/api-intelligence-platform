@@ -4,6 +4,8 @@ import com.apiintel.activity.ActivityLog;
 import com.apiintel.integrations.ApprovedHosts;
 import com.apiintel.integrations.ConnectionService;
 import com.apiintel.integrations.IntegrationService;
+import com.apiintel.policy.PolicyService;
+import com.apiintel.security.CaptureSanitizer;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -52,6 +54,18 @@ public class StudioService {
   private final Map<String, Sinks.Many<ObjectNode>> buses = new ConcurrentHashMap<>();
   private BrowserLauncher launcher;
 
+  /**
+   * Policy modes (§55). Optional injection following the launcher pattern
+   * below: when Spring does not supply one, the permissive default means
+   * no modes are active and behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
   public StudioService(RecordStore store, Vault vault, ConnectionService connections,
       IntegrationService integrations, ApprovedHosts approved, ActivityLog activity,
       @org.springframework.beans.factory.annotation.Value("${platform.browser-profiles:./data/browser-profiles}") String profileRoot,
@@ -71,6 +85,8 @@ public class StudioService {
   }
 
   public ObjectNode start(ObjectNode input, String username) {
+    // Policy mode (§55): refuse before any session is created or browser launched.
+    policies.requireBrowserAutomationAllowed();
     var connection = connections.getOwned(input.path("connectionId").asText(), username);
     String url = input.path("url").asText(connection.path("baseUrl").asText()).trim();
     if (url.isBlank()) throw new IllegalArgumentException("Enter a studio URL");
@@ -124,12 +140,16 @@ public class StudioService {
   }
 
   private void onCapture(String sessionId, String connectionId, String ownerId, String username, ObjectNode capture) {
+    // Persistence boundary (D2): vault the raw body/cookie at capture time
+    // and store only vault references plus a scrubbed preview — the session
+    // row (and the SSE state broadcast of it) never holds a raw secret.
+    var sanitized = CaptureSanitizer.storeCapture(capture, vault, ownerId, connectionId);
     update(sessionId, username, s -> {
       var captures = (com.fasterxml.jackson.databind.node.ArrayNode) s.path("captures");
-      if (captures.size() < com.apiintel.integrations.DiscoveryService.MAX_CAPTURES) captures.add(capture);
+      if (captures.size() < com.apiintel.integrations.DiscoveryService.MAX_CAPTURES) captures.add(sanitized);
     });
     emit(ownerId, connectionId, sessionId, "REQUEST_CAPTURED",
-      capture.path("method").asText() + " " + capture.path("url").asText());
+      capture.path("method").asText() + " " + CaptureSanitizer.scrubUrl(capture.path("url").asText()));
   }
 
   private void onAction(String sessionId, String username, ObjectNode action) {
@@ -137,7 +157,9 @@ public class StudioService {
   }
 
   public ObjectNode get(String sessionId, String username) {
-    return owned(sessionId, username);
+    // Read-side redaction (D2/D18 defence in depth): rows written before
+    // sanitization may still hold raw values on disk; never serve them.
+    return CaptureSanitizer.redactStoredRecord(owned(sessionId, username));
   }
 
   public List<ObjectNode> listForConnection(String connectionId, String username) {
@@ -146,6 +168,7 @@ public class StudioService {
       .filter(s -> s.path("studio").asBoolean(false))
       .filter(s -> connectionId.equals(s.path("connectionId").asText()))
       .filter(s -> connection.path("ownerId").asText().equals(s.path("ownerId").asText()))
+      .map(CaptureSanitizer::redactStoredRecord)
       .toList();
   }
 
@@ -204,7 +227,7 @@ public class StudioService {
     var session = owned(sessionId, username);
     String marker = input.path("promptMarker").asText(session.path("promptMarker").asText(""));
     List<ObjectNode> captures = new java.util.ArrayList<>();
-    session.path("captures").forEach(c -> captures.add((ObjectNode) c));
+    session.path("captures").forEach(c -> captures.add(CaptureSanitizer.redactStoredRecord((ObjectNode) c)));
     var inferred = ConnectorInference.infer(captures, marker);
     update(sessionId, username, s -> s.set("inferred", inferred));
     emit(session.path("ownerId").asText(), session.path("connectionId").asText(), sessionId,
@@ -221,7 +244,7 @@ public class StudioService {
   /** Run inference over supplied captures (HAR import or manual) with evidence. */
   public ObjectNode inferCaptures(ObjectNode input, String username) {
     java.util.List<ObjectNode> captures = new java.util.ArrayList<>();
-    input.path("captures").forEach(c -> captures.add((ObjectNode) c));
+    input.path("captures").forEach(c -> captures.add(CaptureSanitizer.redactStoredRecord((ObjectNode) c)));
     if (captures.size() > com.apiintel.integrations.DiscoveryService.MAX_CAPTURES) {
       throw new IllegalArgumentException("Too many captures");
     }
@@ -236,6 +259,20 @@ public class StudioService {
     var config = input.has("config") && input.path("config").isObject()
       ? input.path("config") : session.path("inferred");
     if (!config.isObject()) throw new IllegalArgumentException("Run inference or provide a connector config first");
+
+    // D4: reject credential-bearing templates BEFORE anything is saved.
+    // Inference already scrubs its own output; this gate catches
+    // user-supplied configs and anything the scrubber could not classify.
+    // The old guard (AiChat.checkTemplate) ran only inside testAi/chat —
+    // after the template was already stored — and matched exact credential
+    // field names only. This gate also catches live-secret-looking values
+    // under innocent names (authToken, sid, ...) and secret query params.
+    var templateSecrets = CaptureSanitizer.findTemplateSecrets((ObjectNode) config);
+    if (!templateSecrets.isEmpty()) {
+      throw new IllegalArgumentException(
+          "Connector template contains credential material — keep credentials in authentication settings, "
+              + "separate from the request template: " + String.join(", ", templateSecrets));
+    }
 
     // Every LOW-confidence inferred field must be explicitly confirmed.
     var inferred = session.path("inferred");

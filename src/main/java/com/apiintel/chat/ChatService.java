@@ -4,6 +4,7 @@ import com.apiintel.diagnostics.ApiRequestLog;
 import com.apiintel.integrations.ApprovedHosts;
 import com.apiintel.integrations.ConnectionService;
 import com.apiintel.integrations.IntegrationService;
+import com.apiintel.policy.PolicyService;
 import com.apiintel.security.PlatformUserService;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -51,6 +52,20 @@ public class ChatService {
   private final com.apiintel.oauth.TokenRefresher refresher;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private com.apiintel.knowledge.KnowledgeService knowledge;
+  /**
+   * Policy modes (§55). Optional injection following the {@code knowledge}
+   * pattern above: when Spring does not supply one (plain unit-test
+   * construction), the permissive default means no modes are active and
+   * behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  /** Test seam: replace the policy service (mirrors the launcher setter in StudioService). */
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
   private final Map<String, Disposable> inflight = new ConcurrentHashMap<>();
   private final Map<String, String> inflightMessage = new ConcurrentHashMap<>();
 
@@ -236,6 +251,14 @@ public class ChatService {
       str(conversation.get("connection_id") == null ? conversation.get("CONNECTION_ID") : conversation.get("connection_id")));
     if (targetConnectionId.isBlank()) throw new IllegalArgumentException("Choose a provider first");
     var connector = resolveConnection(targetConnectionId, username);
+    // Policy modes (§55): refuse before any side effect (no context build,
+    // no grant consumption, no message written). NO_EXTERNAL_AI refuses
+    // non-local providers; NO_BROWSER_AUTOMATION refuses browser-backed sends.
+    // Preview stays allowed: it only builds context locally and issues the
+    // confirmation grant, it never calls a provider.
+    policies.requireExternalAiAllowed(connector);
+    var adapter = adapters.forConnection(connector);
+    if ("browser-replay".equals(adapter.name())) policies.requireBrowserAutomationAllowed();
     String prompt = input.path("prompt").asText("").trim();
     if (prompt.isBlank() || prompt.length() > 12000) {
       throw new IllegalArgumentException("Enter a prompt of up to 12,000 characters");
@@ -268,7 +291,6 @@ public class ChatService {
       ConfirmationGrants.fingerprint(identity.toString()));
 
     String oid = ownerId(username);
-    var adapter = adapters.forConnection(connector);
     var caps = adapter.capabilities(connector);
 
     // Bind the conversation to the connection on first send / provider switch.
