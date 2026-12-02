@@ -49,9 +49,18 @@ public class StudioService {
   private final ApprovedHosts approved;
   private final ActivityLog activity;
   private final Path profileRoot;
-  private final ExecutorService executor = Executors.newCachedThreadPool();
+  /**
+   * D8: the old unbounded cached thread pool could grow without limit.
+   * The pool is now sized to the browser cap — opening more browsers than
+   * this is impossible because {@link #start} acquires a browser slot
+   * first, so queued open tasks stay bounded too.
+   */
+  private final ExecutorService executor =
+      Executors.newFixedThreadPool(BrowserSessionLimits.DEFAULT_MAX_BROWSERS_TOTAL);
   private final Map<String, BrowserLauncher.BrowserHandle> handles = new ConcurrentHashMap<>();
   private final Map<String, Sinks.Many<ObjectNode>> buses = new ConcurrentHashMap<>();
+  /** Session ids currently holding a studio + browser slot, mapped to their owner (for idempotent release). */
+  private final Map<String, String> slotOwners = new ConcurrentHashMap<>();
   private BrowserLauncher launcher;
 
   /**
@@ -64,6 +73,19 @@ public class StudioService {
 
   public void policies(PolicyService policies) {
     this.policies = policies;
+  }
+
+  /**
+   * Concurrency bounds (D8). Optional injection following the policy
+   * pattern: when Spring does not supply one, the defaults bound studio
+   * sessions per user and browsers globally. See
+   * {@link BrowserSessionLimits}.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private BrowserSessionLimits limits = BrowserSessionLimits.defaults();
+
+  public void limits(BrowserSessionLimits limits) {
+    this.limits = limits;
   }
 
   public StudioService(RecordStore store, Vault vault, ConnectionService connections,
@@ -87,27 +109,102 @@ public class StudioService {
   public ObjectNode start(ObjectNode input, String username) {
     // Policy mode (§55): refuse before any session is created or browser launched.
     policies.requireBrowserAutomationAllowed();
-    var connection = connections.getOwned(input.path("connectionId").asText(), username);
-    String url = input.path("url").asText(connection.path("baseUrl").asText()).trim();
-    if (url.isBlank()) throw new IllegalArgumentException("Enter a studio URL");
-    URI uri = URI.create(url);
-    approved.enforce(url, connection);
-    String ownerId = connection.path("ownerId").asText();
-    var session = store.parse("{}");
-    session.put("owner", username).put("ownerId", ownerId);
-    session.put("connectionId", connection.path("id").asText());
-    session.put("studio", true);
-    session.put("url", uri.toString());
-    session.put("status", "OPENING");
-    session.put("startedAt", Instant.now().toString());
-    session.putArray("captures");
-    session.putArray("actions");
-    session = store.save("discovery-sessions", session, username);
-    String sessionId = session.path("id").asText();
-    buses.put(sessionId, Sinks.many().multicast().onBackpressureBuffer());
-    final var open = session;
-    executor.submit(() -> openBrowser(open, connection.deepCopy()));
-    return open;
+    // Idle cleanup / crash recovery (D8): reap this user's stale sessions
+    // first, so a crashed or abandoned browser frees its slot.
+    reapStaleSessions(username);
+    // Concurrency bound (D8): fail fast with 429 when the user already
+    // holds the maximum studio sessions or browsers — before any session
+    // row is created or browser launched. Nested acquisition so a failure
+    // acquiring the browser slot still releases the studio slot.
+    limits.acquireStudio(username);
+    try {
+      limits.acquireBrowser(username);
+    } catch (RuntimeException e) {
+      limits.releaseStudio(username);
+      throw e;
+    }
+    String sessionId = "";
+    try {
+      var connection = connections.getOwned(input.path("connectionId").asText(), username);
+      String url = input.path("url").asText(connection.path("baseUrl").asText()).trim();
+      if (url.isBlank()) throw new IllegalArgumentException("Enter a studio URL");
+      URI uri = URI.create(url);
+      approved.enforce(url, connection);
+      String ownerId = connection.path("ownerId").asText();
+      var session = store.parse("{}");
+      session.put("owner", username).put("ownerId", ownerId);
+      session.put("connectionId", connection.path("id").asText());
+      session.put("studio", true);
+      session.put("url", uri.toString());
+      session.put("status", "OPENING");
+      session.put("startedAt", Instant.now().toString());
+      session.putArray("captures");
+      session.putArray("actions");
+      session = store.save("discovery-sessions", session, username);
+      sessionId = session.path("id").asText();
+      slotOwners.put(sessionId, username);
+      buses.put(sessionId, Sinks.many().multicast().onBackpressureBuffer());
+      final var open = session;
+      executor.submit(() -> openBrowser(open, connection.deepCopy()));
+      return open;
+    } catch (RuntimeException e) {
+      // Nothing was opened yet (or the open task was never submitted):
+      // release the slots acquired above exactly once.
+      slotOwners.remove(sessionId);
+      limits.releaseBrowser(username);
+      limits.releaseStudio(username);
+      throw e;
+    }
+  }
+
+  /**
+   * Idle cleanup + crash recovery (D8, bounded to one user).
+   *
+   * <p>A studio session is stale when it is not terminal, has no live
+   * browser handle in this process (the browser crashed, or the server
+   * restarted and the in-memory handle is gone), and started longer than
+   * the idle bound ago. Stale sessions are closed and marked CANCELLED
+   * with {@code cancelReason=idle-timeout}, which also releases their
+   * studio + browser slots. Sessions with a live handle are never reaped
+   * — the user may be mid-sign-in. Runs on every {@link #start} for the
+   * starting user only; a failed reap never blocks starting.
+   */
+  public void reapStaleSessions(String username) {
+    try {
+      var cutoff = Instant.now().minus(java.time.Duration.ofMinutes(limits.studioIdleMinutes()));
+      for (var session : store.list("discovery-sessions")) {
+        if (!session.path("studio").asBoolean(false)) continue;
+        if (!username.equals(session.path("owner").asText())) continue;
+        String status = session.path("status").asText("");
+        if (!java.util.Set.of("OPENING", "WAITING_FOR_SIGN_IN", "READY", "RECORDING").contains(status)) continue;
+        String sessionId = session.path("id").asText("");
+        if (sessionId.isBlank() || handles.containsKey(sessionId)) continue;
+        Instant started;
+        try {
+          started = Instant.parse(session.path("startedAt").asText(""));
+        } catch (RuntimeException e) {
+          continue;
+        }
+        if (started.isAfter(cutoff)) continue;
+        close(sessionId);
+        try {
+          var stale = store.get("discovery-sessions", sessionId);
+          stale.put("status", "CANCELLED").put("cancelReason", "idle-timeout");
+          store.save("discovery-sessions", stale, username);
+        } catch (RuntimeException ignored) {
+        }
+      }
+    } catch (RuntimeException ignored) {
+      // Reaping is best-effort; starting must not fail because of it.
+    }
+  }
+
+  /** Releases the studio + browser slots held by a session, once. */
+  private void releaseSlots(String sessionId) {
+    String owner = slotOwners.remove(sessionId);
+    if (owner == null) return;
+    limits.releaseBrowser(owner);
+    limits.releaseStudio(owner);
   }
 
   private void openBrowser(ObjectNode session, ObjectNode connection) {
@@ -134,6 +231,9 @@ public class StudioService {
       emit(ownerId, connection.path("id").asText(), sessionId, "BROWSER_OPENED", "Studio browser opened");
       emit(ownerId, connection.path("id").asText(), sessionId, "WAITING_FOR_SIGN_IN", "Complete sign-in in the browser window");
     } catch (Exception e) {
+      // The browser never opened: release the slots acquired by start()
+      // so a failed launch does not permanently consume a browser.
+      releaseSlots(sessionId);
       update(sessionId, username, s -> s.put("status", "ERROR").put("error", e.getMessage() == null ? "Studio failed" : e.getMessage()));
       emit(ownerId, connection.path("id").asText(), sessionId, "ERROR", e.getMessage() == null ? "Studio failed" : e.getMessage());
     }
@@ -457,6 +557,8 @@ public class StudioService {
       } catch (Exception ignored) {
       }
     }
+    // Closing the browser frees the studio + browser slots (D8).
+    releaseSlots(sessionId);
   }
 
   private void deleteRecursively(Path dir) {

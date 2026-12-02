@@ -69,6 +69,16 @@ public class ChatService {
   private final Map<String, Disposable> inflight = new ConcurrentHashMap<>();
   private final Map<String, String> inflightMessage = new ConcurrentHashMap<>();
 
+  /**
+   * D8: conversations with a send reserved (taken in {@link #send} before
+   * any side effect, released when the stream terminates or setup throws).
+   * The old code only tracked the subscription in {@code inflight} — and
+   * only once the lazy Flux was subscribed to — so a second concurrent
+   * send overwrote the map entry and orphaned the first stream's cancel.
+   * The reservation closes that window: a second send gets 409.
+   */
+  private final java.util.Set<String> sendReserved = ConcurrentHashMap.newKeySet();
+
   public ChatService(JdbcTemplate db, RecordStore store, PlatformUserService users,
       ConnectionService connections, IntegrationService integrations, ChatAdapters adapters,
       ChatContextService contexts, ConfirmationGrants grants,
@@ -259,6 +269,17 @@ public class ChatService {
     policies.requireExternalAiAllowed(connector);
     var adapter = adapters.forConnection(connector);
     if ("browser-replay".equals(adapter.name())) policies.requireBrowserAutomationAllowed();
+    // Concurrency bound (D8): a second concurrent send in the same
+    // conversation is rejected with 409 instead of orphaning the first
+    // stream's cancel. Reserved before any side effect (grant consumption,
+    // message writes) and released when the stream terminates/disposes or
+    // when the synchronous setup below throws.
+    if (!sendReserved.add(conversationId)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Another send is already running in this conversation — cancel it or wait for it to finish");
+    }
+    Flux<ServerSentEvent<JsonNode>> flux;
+    try {
     String prompt = input.path("prompt").asText("").trim();
     if (prompt.isBlank() || prompt.length() > 12000) {
       throw new IllegalArgumentException("Enter a prompt of up to 12,000 characters");
@@ -327,7 +348,7 @@ public class ChatService {
       stream = Flux.error(e);
     }
     final var outbound = stream;
-    return Flux.create(emitter -> {
+    flux = Flux.create(emitter -> {
       var metaData = ChatSupport.JSON.createObjectNode();
       metaData.put("messageId", assistantMessageId);
       metaData.put("provider", connector.path("provider").asText());
@@ -371,16 +392,24 @@ public class ChatService {
       inflight.put(conversationId, sub);
       inflightMessage.put(conversationId, assistantMessageId);
       emitter.onDispose(() -> {
+        sendReserved.remove(conversationId);
         inflight.remove(conversationId, sub);
         inflightMessage.remove(conversationId, assistantMessageId);
       });
     });
+    } catch (RuntimeException e) {
+      sendReserved.remove(conversationId);
+      throw e;
+    }
+    return flux;
   }
 
   public ObjectNode cancel(String conversationId, String username) {
     ownConversation(conversationId, username);
     var sub = inflight.remove(conversationId);
     if (sub != null) sub.dispose();
+    // Also release a reservation whose stream was never subscribed to.
+    sendReserved.remove(conversationId);
     var result = store.parse("{}").put("cancelled", sub != null);
     return result;
   }

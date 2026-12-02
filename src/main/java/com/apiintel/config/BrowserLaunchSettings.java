@@ -22,9 +22,14 @@ import org.springframework.stereotype.Component;
  *   <li>{@code platform.browser.executable-path} ({@code BROWSER_EXECUTABLE_PATH}) —
  *       full path to an installed Chrome/Chromium binary. When set it wins
  *       over {@code channel}.</li>
- *   <li>{@code platform.browser.channel} ({@code BROWSER_CHANNEL}) — e.g.
- *       {@code chrome} to use an installed Google Chrome instead of the
- *       Playwright-downloaded Chromium.</li>
+ *   <li>{@code platform.browser.channel} ({@code BROWSER_CHANNEL}) — an
+ *       installed browser channel: {@code chrome} (Google Chrome),
+ *       {@code msedge} (Microsoft Edge) or {@code chromium} (system
+ *       Chromium). See {@link com.apiintel.studio.BrowserChannel} for the
+ *       supported list and auto-discovery; an unknown channel fails fast
+ *       instead of producing a raw Playwright error. When a channel (or an
+ *       executable path) is configured the platform launches that installed
+ *       browser directly and never attempts a Playwright Chromium download.</li>
  *   <li>{@code platform.browser.args} ({@code BROWSER_ARGS}) — comma-separated
  *       extra launch args, e.g. {@code --no-sandbox}. Empty by default:
  *       sandbox-weakening flags are opt-in config, never a default.</li>
@@ -81,6 +86,21 @@ public class BrowserLaunchSettings {
     return channel;
   }
 
+  /**
+   * The configured channel, validated against
+   * {@link com.apiintel.studio.BrowserChannel} (D16). Null when no channel
+   * is configured. An unknown channel name fails fast here — at startup
+   * and at first launch — instead of surfacing as a raw Playwright error.
+   */
+  public com.apiintel.studio.BrowserChannel normalizedChannel() {
+    return com.apiintel.studio.BrowserChannel.fromConfig(channel);
+  }
+
+  /** True when an installed browser (executable path or channel) is configured — the no-download path. */
+  public boolean usesInstalledBrowser() {
+    return executablePath != null || normalizedChannel() != null;
+  }
+
   public List<String> args() {
     return args;
   }
@@ -97,14 +117,14 @@ public class BrowserLaunchSettings {
   /** Applies the configured binary/channel/args to a headless/headed browser launch. */
   public void applyTo(BrowserType.LaunchOptions options) {
     if (executablePath != null) options.setExecutablePath(Path.of(executablePath));
-    else if (channel != null) options.setChannel(channel);
+    else if (normalizedChannel() != null) options.setChannel(normalizedChannel().playwrightChannel());
     if (!args.isEmpty()) options.setArgs(args);
   }
 
   /** Applies the configured binary/channel/args to a persistent-context launch. */
   public void applyTo(BrowserType.LaunchPersistentContextOptions options) {
     if (executablePath != null) options.setExecutablePath(Path.of(executablePath));
-    else if (channel != null) options.setChannel(channel);
+    else if (normalizedChannel() != null) options.setChannel(normalizedChannel().playwrightChannel());
     if (!args.isEmpty()) options.setArgs(args);
   }
 
@@ -135,8 +155,9 @@ public class BrowserLaunchSettings {
       + "with HTTPS_PROXY/HTTP_PROXY set, or point PLAYWRIGHT_BROWSERS_PATH at a shared browser cache; "
       + "(2) no display is available for the headed window — run on a machine with a desktop, "
       + "or force headless with platform.browser.headless=true (BROWSER_HEADLESS=true); "
-      + "(3) the company machine already has a managed Chrome/Chromium — point at it with "
-      + "platform.browser.executable-path (BROWSER_EXECUTABLE_PATH) or platform.browser.channel=chrome (BROWSER_CHANNEL=chrome); "
+      + "(3) the company machine already has a managed Chrome or Edge — point at it with "
+      + "platform.browser.executable-path (BROWSER_EXECUTABLE_PATH) or platform.browser.channel=chrome "
+      + "or msedge (BROWSER_CHANNEL=chrome|msedge; see GET /api/studio/browser/diagnostics for what is installed); "
       + "(4) on Linux, missing OS libraries — install them with `npx playwright install --with-deps chromium`; "
       + "(5) the Chromium sandbox is blocked by company policy — add --no-sandbox via "
       + "platform.browser.args (BROWSER_ARGS=--no-sandbox). "

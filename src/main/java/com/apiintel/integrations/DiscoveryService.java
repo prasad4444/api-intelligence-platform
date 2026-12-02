@@ -4,6 +4,7 @@ import com.apiintel.policy.PolicyService;
 import com.apiintel.security.CaptureSanitizer;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
+import com.apiintel.studio.BrowserSessionLimits;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -39,6 +40,19 @@ public class DiscoveryService {
     this.policies = policies;
   }
 
+  /**
+   * Concurrency bounds (D8). Optional injection following the policy
+   * pattern: when Spring does not supply one, the defaults bound
+   * discovery sessions per user and browsers globally. See
+   * {@link BrowserSessionLimits}.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private BrowserSessionLimits limits = BrowserSessionLimits.defaults();
+
+  public void limits(BrowserSessionLimits limits) {
+    this.limits = limits;
+  }
+
   public DiscoveryService(
     RecordStore store,
     Vault vault,
@@ -59,6 +73,25 @@ public class DiscoveryService {
     // Policy mode (§55): discovery recording is browser automation — refuse
     // before any session is created or browser launched.
     policies.requireBrowserAutomationAllowed();
+    // Concurrency bound (D8): fail fast with 429 when the user already has
+    // the maximum discovery sessions or browsers running — before any
+    // session row is created or browser launched. Released in finally
+    // (nested so a failure acquiring the browser slot still releases the
+    // discovery slot).
+    limits.acquireDiscovery(username);
+    try {
+      limits.acquireBrowser(username);
+      try {
+        return startAcquired(input, username);
+      } finally {
+        limits.releaseBrowser(username);
+      }
+    } finally {
+      limits.releaseDiscovery(username);
+    }
+  }
+
+  private ObjectNode startAcquired(ObjectNode input, String username) {
     String connectionId = input.path("connectionId").asText();
     var connection = connections.getOwned(connectionId, username);
     String targetUrl = input.path("url").asText().trim();
@@ -141,7 +174,6 @@ public class DiscoveryService {
     var selected = input.path("indexes");
     if (!selected.isArray() || selected.isEmpty()) throw new IllegalArgumentException("Select at least one captured request");
     var saved = store.parse("{}").putArray("saved");
-    int i = 0;
     for (JsonNode indexNode : selected) {
       int index = indexNode.asInt(-1);
       var captures = session.path("captures");
@@ -175,10 +207,13 @@ public class DiscoveryService {
         record.put("cookieRef", capture.path("cookieRef").asText());
         record.put("hasCookies", true);
       } else if (capture.hasNonNull("cookieHeader")) {
+        // D3: the cookie vault key must be unique per saved record, like
+        // the body key above. The old per-call index (`capture-cookie-<i>`)
+        // overwrote earlier cookies when several captures were saved.
         vault.putScoped(
           connection.path("ownerId").asText(),
           connection.path("id").asText(),
-          "capture-cookie-" + (i++),
+          "capture-cookie-" + UUID.randomUUID(),
           capture.path("cookieHeader").asText()
         );
         record.put("hasCookies", true);
@@ -241,10 +276,12 @@ public class DiscoveryService {
   }
 
   void approveSubrequest(String url) {
-    // D14: the old allows()-only check never verified the destination was
-    // safe to fetch. Subrequests now go through the NetworkGuard: an
-    // explicitly approved private host is allowed, everything else must be
-    // a public URL that passes the guard.
+    // D14 (chunk 1): the old allows()-only check never verified the
+    // destination was safe to fetch. Subrequests now go through the
+    // NetworkGuard: an explicitly approved private host is allowed,
+    // everything else must be a public URL that passes the guard.
+    // Requires chunk 1's ApprovedHosts.checkSubrequest (security chunk,
+    // branch feat/enterprise-integration-reliability; carried in this branch).
     approved.checkSubrequest(url);
   }
 

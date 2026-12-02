@@ -66,6 +66,8 @@ public class PlaywrightCaptureTransport implements DiscoveryService.CaptureTrans
       );
     }
     assertConfiguredChromePresent();
+    // D16: an unknown channel fails fast with the supported list.
+    settings.normalizedChannel();
     try (var playwright = com.microsoft.playwright.Playwright.create()) {
       com.microsoft.playwright.Browser browser;
       try {
@@ -164,23 +166,28 @@ public class PlaywrightCaptureTransport implements DiscoveryService.CaptureTrans
   }
 
   /**
-   * Launch-failure text for this launch site. A configured Chrome that is
-   * missing names the setting and the path checked and never falls through
-   * to a download; a download/install failure names the corporate TLS
-   * interception cause; anything else keeps the shared hint. The original
-   * exception is always chained by the caller, never swallowed.
+   * Launch-failure text for this launch site. Every failure is prefixed
+   * with its §10 diagnostic code + title (see
+   * {@link com.apiintel.studio.BrowserDiagnostics}). A configured
+   * Chrome/Edge that is missing names the setting and the path checked and
+   * never falls through to a download; a download/install failure names
+   * the corporate TLS interception cause; anything else keeps the shared
+   * hint. The original exception is always chained by the caller, never
+   * swallowed.
    *
    * <p>Note: the wording deliberately avoids "login", "auth" and "sign in"
    * so the outer catch below does not mistake a launch failure for a
    * reconnect-required session.
    */
   private static String launchFailureMessage(RuntimeException cause, BrowserLaunchSettings settings) {
+    var diagnosis = com.apiintel.studio.BrowserDiagnostics.classify(cause, settings);
+    String prefix = "[" + diagnosis.code() + "] " + diagnosis.title() + ". ";
     if (isMissingExecutable(cause)) {
-      if (settings.executablePath() != null) return configuredExecutableMissingHint(settings);
-      if (settings.channel() != null) return configuredChannelMissingHint(cause, settings);
+      if (settings.executablePath() != null) return prefix + configuredExecutableMissingHint(settings);
+      if (settings.channel() != null) return prefix + configuredChannelMissingHint(cause, settings);
     }
-    if (isBrowserDownloadFailure(cause)) return browserDownloadFailureHint(cause, settings);
-    return BrowserLaunchSettings.launchFailureHint(cause, settings);
+    if (isBrowserDownloadFailure(cause)) return prefix + browserDownloadFailureHint(cause, settings);
+    return prefix + diagnosis.remediation() + " " + BrowserLaunchSettings.launchFailureHint(cause, settings);
   }
 
   private static String configuredExecutableMissingHint(BrowserLaunchSettings settings) {
@@ -190,9 +197,11 @@ public class PlaywrightCaptureTransport implements DiscoveryService.CaptureTrans
   }
 
   private static String configuredChannelMissingHint(RuntimeException cause, BrowserLaunchSettings settings) {
-    return "Configured Chrome not found: BROWSER_CHANNEL (platform.browser.channel) is set to '"
+    return "Configured browser not found: BROWSER_CHANNEL (platform.browser.channel) is set to '"
       + settings.channel()
-      + "' but Playwright could not find an installed browser for that channel. The platform launches the installed Chrome directly and never attempts a Playwright download when a channel is configured — install Google Chrome, or set BROWSER_EXECUTABLE_PATH to the installed chrome.exe."
+      + "' but Playwright could not find an installed browser for that channel. Supported channels: "
+      + String.join(", ", com.apiintel.studio.BrowserChannel.supportedNames())
+      + ". The platform launches the installed browser directly and never attempts a Playwright download when a channel is configured — install Google Chrome or Microsoft Edge, or set BROWSER_EXECUTABLE_PATH to the installed chrome.exe/msedge.exe."
       + reportExcerpt(cause);
   }
 

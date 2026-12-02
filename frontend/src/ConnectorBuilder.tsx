@@ -388,22 +388,63 @@ export function CodegenPanel({ connection, githubConnections, act, busy }: {
 export function VersionsPanel({ connection }: { connection: Row }) {
   const [versions, setVersions] = useState<Row[]>([]);
   const [error, setError] = useState("");
+  const [sample, setSample] = useState("");
+  const [drift, setDrift] = useState<Row | null>(connection.driftDetected ? connection : null);
   const reload = () => api.connectorVersions(connection.id).then(setVersions).catch(() => {});
   useEffect(() => { void reload(); }, [connection.id]);
+  useEffect(() => { setDrift(connection.driftDetected ? connection : null); }, [connection.driftDetected]);
   return (
     <Panel title="Connector versions" action={<Badge tone="blue">DECLARATIVE</Badge>}>
+      {drift && (
+        <p role="alert" className="error">
+          Response schema drift detected
+          {drift.driftAt ? ` at ${drift.driftAt}` : ""} — expected shape{" "}
+          <code>{(drift.driftExpectedHash || connection.schemaHash || "").slice(0, 8) || "—"}</code>,
+          got <code>{(drift.driftActualHash || "").slice(0, 8) || "—"}</code>.{" "}
+          <button onClick={async () => {
+            setError("");
+            try {
+              const cleared = await api.acknowledgeDrift(connection.id);
+              setDrift(cleared.driftDetected ? cleared : null);
+            } catch (e) { setError(String(e)); }
+          }}>Acknowledge drift</button>
+        </p>
+      )}
       <div className="toolbar">
+        <Field label="Sample response (optional JSON)">
+          <textarea
+            value={sample}
+            onChange={e => setSample(e.target.value)}
+            placeholder='{"answer": "hello", "count": 3}'
+            rows={3}
+            aria-label="Sample response for schema hash"
+          />
+        </Field>
+        <p className="hint">
+          The version&apos;s schema hash is the shape hash of this sample response — field names and
+          types only, values never enter the hash. Drift detection compares live responses against it.
+        </p>
         <button onClick={async () => {
           setError("");
           try {
-            await api.saveConnectorVersion(connection.id, {
+            const input: Row = {
               config: connection.connectorConfig || {
                 chatPath: connection.chatPath, aiMethod: connection.aiMethod,
                 aiResponseFormat: connection.aiResponseFormat,
                 aiResponsePointer: connection.aiResponsePointer,
                 aiRequestTemplate: connection.aiRequestTemplate, steps: connection.steps,
               },
-            });
+            };
+            if (sample.trim()) {
+              try {
+                input.sampleResponse = JSON.parse(sample);
+              } catch {
+                setError("Sample response is not valid JSON");
+                return;
+              }
+            }
+            await api.saveConnectorVersion(connection.id, input);
+            setSample("");
             await reload();
           } catch (e) { setError(String(e)); }
         }}><Plus size={13} /> Save current as version</button>
@@ -415,14 +456,16 @@ export function VersionsPanel({ connection }: { connection: Row }) {
           {versions.map(v => (
             <tr key={v.id}>
               <td>v{v.version}</td>
-              <td><Badge tone={v.status === "ACTIVE" ? "green" : v.status === "VALIDATED" ? "blue" : "neutral"}>{v.status}</Badge></td>
-              <td><code>{(v.schemaHash || "").slice(0, 8) || "—"}</code></td>
+              <td><Badge tone={v.status === "ACTIVE" ? "green" : v.status === "VALIDATED" ? "blue" : v.status === "SUPERSEDED" ? "amber" : "neutral"}>{v.status}</Badge></td>
+              <td><code>{(v.schemaHash || "").slice(0, 8) || "—"}</code>{v.schemaHashSource ? ` (${v.schemaHashSource})` : ""}</td>
               <td>{v.createdAt}</td>
               <td className="row-actions">
                 {v.status === "DRAFT" && (
                   <button onClick={() => api.validateVersion(v.id).then(reload)}>Mark validated</button>)}
                 {v.status === "VALIDATED" && (
                   <button onClick={() => api.activateVersion(v.id).then(reload)}>Activate</button>)}
+                {v.status === "SUPERSEDED" && (
+                  <button onClick={() => api.activateVersion(v.id).then(reload)}>Roll back to this version</button>)}
               </td>
             </tr>
           ))}

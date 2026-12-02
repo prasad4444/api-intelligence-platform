@@ -58,6 +58,14 @@ platform:
     channel: ${BROWSER_CHANNEL:}
     args: ${BROWSER_ARGS:}
     headless: ${BROWSER_HEADLESS:}
+    # Concurrency bounds (D8, §15). A run/studio/discovery session holds
+    # one browser slot; over-limit attempts fail with 429. See
+    # BrowserSessionLimits for the defaults.
+    max-studio-sessions-per-user: ${BROWSER_MAX_STUDIO_SESSIONS_PER_USER:2}
+    max-discovery-sessions-per-user: ${BROWSER_MAX_DISCOVERY_SESSIONS_PER_USER:2}
+    max-browsers: ${BROWSER_MAX_BROWSERS:4}
+    max-browsers-per-user: ${BROWSER_MAX_BROWSERS_PER_USER:2}
+    studio-idle-minutes: ${BROWSER_STUDIO_IDLE_MINUTES:30}
   retention:
     raw-events-days: ${RETENTION_RAW_EVENTS_DAYS:7}
     snapshots-days: ${RETENTION_SNAPSHOTS_DAYS:90}
