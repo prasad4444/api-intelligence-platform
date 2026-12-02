@@ -241,11 +241,11 @@ public class DiscoveryService {
   }
 
   void approveSubrequest(String url) {
-    URI uri = URI.create(url);
-    if (uri.getHost() == null) throw new IllegalArgumentException("Invalid discovery subrequest");
-    if (!approved.allows(uri.getHost())) {
-      throw new IllegalArgumentException("Blocked discovery destination: " + uri.getHost());
-    }
+    // D14: the old allows()-only check never verified the destination was
+    // safe to fetch. Subrequests now go through the NetworkGuard: an
+    // explicitly approved private host is allowed, everything else must be
+    // a public URL that passes the guard.
+    approved.checkSubrequest(url);
   }
 
   public record CaptureResult(List<ObjectNode> captures, String sessionState, boolean browserUsed) {}

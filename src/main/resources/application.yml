@@ -30,7 +30,10 @@ platform:
   friday-url: ${FRIDAY_URL:http://localhost:18080}
   public-url: ${PUBLIC_URL:http://localhost:8080}
   browser-profiles: ${BROWSER_PROFILES:./data/browser-profiles}
-  # Optional bootstrap only. Saving a connector or personal connection auto-approves its host.
+  # Optional bootstrap only. Saving a connector or personal connection NO
+  # LONGER auto-approves its host (ADR-01, F-SEC-01): a private host needs a
+  # separate admin-only, audited approval (POST /api/admin/private-hosts),
+  # or a listing here / in integration-private-hosts.
   integration-hosts: ${INTEGRATION_HOSTS:}
   integration-private-hosts: ${INTEGRATION_PRIVATE_HOSTS:}
   windows-auth-hosts: ${WINDOWS_AUTH_HOSTS:}

@@ -35,6 +35,30 @@ public class ConnectionService {
   private final ApprovedHosts approved;
   private final AuditService audit;
 
+  /**
+   * Atlassian OAuth verifiers, resolved lazily: {@code JiraService} and
+   * {@code ConfluenceService} both depend on this service, so eager
+   * injection would create a circular reference at startup.
+   */
+  private com.apiintel.jira.JiraService jiraVerifier;
+  private com.apiintel.confluence.ConfluenceService confluenceVerifier;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setAtlassianVerifierProvider(
+      org.springframework.beans.factory.ObjectProvider<com.apiintel.jira.JiraService> jira,
+      org.springframework.beans.factory.ObjectProvider<com.apiintel.confluence.ConfluenceService> confluence) {
+    this.jiraVerifier = jira == null ? null : jira.getIfAvailable();
+    this.confluenceVerifier = confluence == null ? null : confluence.getIfAvailable();
+  }
+
+  /** Test hook: wire the Atlassian OAuth verifiers directly when services are built by hand. */
+  public void setAtlassianVerifiers(
+      com.apiintel.jira.JiraService jira,
+      com.apiintel.confluence.ConfluenceService confluence) {
+    this.jiraVerifier = jira;
+    this.confluenceVerifier = confluence;
+  }
+
   public ConnectionService(
     RecordStore store,
     Vault vault,
@@ -131,7 +155,7 @@ public class ConnectionService {
       "headerName", "clientId", "tokenPath", "scope", "organizationId", "workspaceId", "model",
       "tenant", "cloudId", "replayMode", "modelsBaseUrl", "authorizeUrl", "tokenUrl", "resourcesUrl", "apiBase",
       "copilotStream", "pollIntervalMs", "maxPolls", "oauthApp",
-      "chatPath", "aiChatEnabled", "aiMethod", "aiProbePath", "aiResponseFormat", "aiResponsePointer",
+      "chatPath", "aiChatEnabled", "aiMethod", "aiBodyFormat", "aiProbePath", "aiResponseFormat", "aiResponsePointer",
       "aiRequiresApproval", "testGenerationEnabled", "aiRequestTemplate",
       "deployment", "splunkApp", "splunkOwner", "defaultTimezone", "webUrl", "apiVersion",
       "correlationPath", "environmentId");
@@ -164,7 +188,10 @@ public class ConnectionService {
     if (baseUrl.isBlank()) throw new IllegalArgumentException("Enter the provider base URL");
     normalizeGithub(connection);
     connection.put("siteHost", siteHostFromBase(connection.path("baseUrl").asText()));
-    approved.approve(connection.path("baseUrl").asText());
+    // ADR-01 (F-SEC-01): connecting NEVER approves the host. A private base
+    // URL is rejected later, at verify()/call time, by
+    // ApprovedHosts.validateConnectorBase unless an administrator approved
+    // it first via POST /api/admin/private-hosts.
     String credential = input.path("credential").asText("");
     connection = store.save("connections", connection, username);
     if (!credential.isBlank()) {
@@ -208,8 +235,17 @@ public class ConnectionService {
       String verifiedScopes = null;
       switch (provider) {
         case "jira" -> {
-          var profile = integrations.call(runtime, "GET", jiraApi(runtime) + "/myself", null, username);
-          identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
+          // D1: OAuth connections verify through the provider runtime
+          // (fresh token + api.atlassian.com route + Authorization header).
+          // The old path sent an unauthenticated GET to the site URL, so a
+          // healthy OAuth connection always came back RECONNECT_REQUIRED.
+          if (jiraVerifier != null && jiraVerifier.oauth(connection)) {
+            var profile = jiraVerifier.verifyIdentity(connection, username);
+            identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
+          } else {
+            var profile = integrations.call(runtime, "GET", jiraApi(runtime) + "/myself", null, username);
+            identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
+          }
         }
         case "github" -> {
           var result = integrations.callWithHeaders(runtime, "GET", "/user", null, username);
@@ -219,8 +255,14 @@ public class ConnectionService {
           if (scopes != null && !scopes.isBlank()) verifiedScopes = scopes.trim();
         }
         case "confluence" -> {
-          var profile = integrations.call(runtime, "GET", "/rest/api/user/current", null, username);
-          identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
+          // D1, same as Jira above: OAuth goes through the provider runtime.
+          if (confluenceVerifier != null && confluenceVerifier.oauth(connection)) {
+            var profile = confluenceVerifier.verifyIdentity(connection, username);
+            identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
+          } else {
+            var profile = integrations.call(runtime, "GET", "/rest/api/user/current", null, username);
+            identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
+          }
         }
         case "github-copilot", "copilot", "devin", "stylus", "friday", "openai", "anthropic", "azure", "ollama", "custom" -> {
           if (runtime.path("aiChatEnabled").asBoolean() || Set.of("openai", "anthropic", "azure", "ollama", "friday").contains(provider)) {
@@ -570,7 +612,7 @@ public class ConnectionService {
     for (String field : List.of(
       "provider", "baseUrl", "authType", "headerName", "jiraDeployment", "clientId", "tokenPath",
       "scope", "organizationId", "workspaceId", "model", "chatPath", "aiChatEnabled", "aiMethod",
-      "aiProbePath", "aiResponseFormat", "aiResponsePointer", "aiRequiresApproval",
+      "aiBodyFormat", "aiProbePath", "aiResponseFormat", "aiResponsePointer", "aiRequiresApproval",
       "testGenerationEnabled", "aiRequestTemplate"
     )) {
       if (definition.has(field) && !definition.path(field).isMissingNode()) {

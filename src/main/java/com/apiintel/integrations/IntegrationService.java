@@ -224,14 +224,16 @@ public class IntegrationService {
         c.path("jiraEmail").asText().isBlank())) {
       throw new IllegalArgumentException("Enter the Atlassian account email for a Jira or Confluence Cloud API token");
     }
-    approved.approve(c.path("baseUrl").asText());
+    // ADR-01 (F-SEC-01): saving a central connector NEVER approves its
+    // host. A private base URL is rejected by target()/validateConnectorBase
+    // below unless an administrator approved it first via the admin-only,
+    // audited private-host action (POST /api/admin/private-hosts).
     return store.save("integrations", c, actor);
   }
 
   private URI target(ObjectNode c, String path) {
     if (c.path("authType").asText().equals("WINDOWS")) {
       if (windows == null) throw new IllegalArgumentException("Windows authentication transport is unavailable");
-      approved.approve(c.path("baseUrl").asText());
       windows.validate(c, URI.create(c.path("baseUrl").asText()));
       return approved.join(c, path);
     }

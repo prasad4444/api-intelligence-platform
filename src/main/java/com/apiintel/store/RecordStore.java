@@ -47,7 +47,10 @@ public class RecordStore {
     "investigations",
     "connector-versions",
     "playbooks",
-    "cost-limits"
+    "cost-limits",
+    // Admin-approved private hosts (F-SEC-01 / ADR-01). Blocked from the
+    // generic record endpoints; served only by PrivateHostController.
+    "private-host-approvals"
   );
 
   public RecordStore(JdbcTemplate db, ObjectMapper json) {
@@ -87,6 +90,21 @@ public class RecordStore {
   public ObjectNode save(String kind, ObjectNode data, String actor) {
     check(kind);
     var copy = data.deepCopy();
+    // F-SEC-02: every record carries its creator as owner (unless the
+    // caller already stamped owner/ownerId, e.g. connections). The generic
+    // record reads filter on this field, so records saved through any path
+    // — generic endpoint, workspace import, scheduler, AI drafts — are
+    // owner-scoped from creation. Shared kinds keep the stamp as
+    // provenance; their visibility is decided per kind in
+    // PlatformController. Legacy rows without an owner stay visible to
+    // ADMIN only until they are re-saved.
+    if (
+      copy.path("owner").isMissingNode() &&
+      copy.path("ownerId").isMissingNode() &&
+      actor != null && !actor.isBlank()
+    ) {
+      copy.put("owner", actor);
+    }
     String id = copy.path("id").asText(UUID.randomUUID().toString());
     if (
       copy.toString().length() > 1_000_000
