@@ -138,7 +138,7 @@ class PersonalConnectionsTest {
     var rejected = connections.connect(store.parse("{}")
       .put("provider", "github").put("name", "B").put("baseUrl", server.baseUrl())
       .put("authType", "BEARER").put("credential", "bad"), "bob");
-    assertTrue(Set.of("ERROR", "RECONNECT_REQUIRED").contains(rejected.path("state").asText()));
+    assertEquals("SESSION_EXPIRED", rejected.path("state").asText());
   }
 
   @Test

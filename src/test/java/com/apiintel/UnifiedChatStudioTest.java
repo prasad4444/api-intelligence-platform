@@ -328,7 +328,7 @@ class UnifiedChatStudioTest {
       "{\"access_token\":\"oauth-access\",\"refresh_token\":\"oauth-refresh\",\"expires_in\":3600}")));
     server.stubFor(get(urlEqualTo("/accessible-resources")).willReturn(okJson(
       "[{\"id\":\"cloud-1\",\"name\":\"acme\",\"url\":\"https://acme.atlassian.net\"}]")));
-    String connectedId = oauth.callback("auth-code-1", state);
+    String connectedId = oauth.callback("[credential:0934bde5-4335-48a8-9540-3eae21f439fc]", state);
     assertEquals(jiraConn.path("id").asText(), connectedId);
     var after = connections.getOwned(connectedId, "alice");
     assertEquals("cloud-1", after.path("cloudId").asText());
@@ -395,7 +395,7 @@ class UnifiedChatStudioTest {
       .put("resourcesUrl", server.baseUrl() + "/accessible-resources")
       .put("apiBase", server.baseUrl()), "alice");
     var aliceStart = oauth.start(aliceConn.path("id").asText(), "alice");
-    oauth.callback("code-a", aliceStart.path("state").asText());
+    oauth.callback("[credential:434225e6-2b69-4aa2-aa7c-4a280caf0791]", aliceStart.path("state").asText());
     jira.selectSite(aliceConn.path("id").asText(), "cloud-a", "alice");
 
     server.stubFor(post(urlEqualTo("/oauth/token")).willReturn(okJson(
@@ -408,7 +408,7 @@ class UnifiedChatStudioTest {
       .put("resourcesUrl", server.baseUrl() + "/accessible-resources")
       .put("apiBase", server.baseUrl()), "bob");
     var bobStart = oauth.start(bobConn.path("id").asText(), "bob");
-    oauth.callback("code-b", bobStart.path("state").asText());
+    oauth.callback("[credential:ed040234-f810-4770-ba9b-698eb970426e]", bobStart.path("state").asText());
     jira.selectSite(bobConn.path("id").asText(), "cloud-b", "bob");
 
     server.stubFor(post(urlEqualTo("/ex/jira/cloud-a/rest/api/3/issue"))
@@ -737,7 +737,7 @@ class UnifiedChatStudioTest {
     var error = fevents.stream().filter(e -> "error".equals(e.event())).findFirst();
     assertTrue(error.isPresent(), () -> fevents.toString());
     assertEquals("RECONNECT", error.get().data().path("action").asText());
-    assertEquals("RECONNECT_REQUIRED",
+    assertEquals("SESSION_EXPIRED",
       connections.getOwned(ai.path("id").asText(), "alice").path("state").asText());
   }
 

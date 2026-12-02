@@ -108,7 +108,7 @@ class ConnectionServiceTest {
     var saved = connections.connect(store.parse("{}")
       .put("provider", "github").put("name", "Github").put("baseUrl", "https://github.com")
       .put("authType", "API_KEY").put("credential", ""), "alice");
-    assertEquals("NOT_CONNECTED", saved.path("state").asText());
+    assertEquals("NOT_CONFIGURED", saved.path("state").asText());
     var stored = store.get("connections", saved.path("id").asText());
     assertEquals("https://api.github.com", stored.path("baseUrl").asText());
     assertEquals("BEARER", stored.path("authType").asText());
@@ -155,12 +155,12 @@ class ConnectionServiceTest {
       .put("provider", "jira").put("name", "My Jira").put("baseUrl", server.baseUrl())
       .put("authType", "JIRA_TOKEN").put("jiraEmail", "alice@example.com").put("jiraDeployment", "cloud")
       .put("credential", "jira-token"), "alice");
-    assertEquals("ERROR", failed.path("state").asText());
+    assertEquals("PERMISSION_DENIED", failed.path("state").asText());
     assertTrue(failed.path("lastError").asText().contains("403"), failed.path("lastError").asText());
     assertTrue(failed.path("lastError").asText().contains("does not have access to Jira"),
       failed.path("lastError").asText());
     assertFalse(failed.path("lastTestedAt").asText().isBlank());
-    assertEquals("ERROR", failed.path("lastTestedStatus").asText());
+    assertEquals("PERMISSION_DENIED", failed.path("lastTestedStatus").asText());
 
     server.stubFor(get(urlEqualTo("/rest/api/3/myself")).willReturn(okJson("{\"displayName\":\"Alice Jira\"}")));
     var recovered = connections.verify(failed.path("id").asText(), "alice", false);
@@ -253,7 +253,7 @@ class ConnectionServiceTest {
     var saved = connections.connect(store.parse("{}")
       .put("provider", "github").put("definitionId", "def-gh-1")
       .put("baseUrl", server.baseUrl()).put("authType", "BEARER"), "alice");
-    assertEquals("NOT_CONNECTED", saved.path("state").asText());
+    assertEquals("NOT_CONFIGURED", saved.path("state").asText());
     var stored = store.get("connections", saved.path("id").asText());
     assertEquals("My GitHub (personal)", stored.path("name").asText());
   }
