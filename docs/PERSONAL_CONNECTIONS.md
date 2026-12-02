@@ -31,6 +31,8 @@ Legacy global secrets remain in `secrets` (AES-GCM, AAD = secret name). Personal
 3. Headless discovery is for approved public pages. **Interactive sign-in** launches a headed Chromium window for local Windows SSO/MFA pairing. Complete sign-in in the provider page; the app stores encrypted session cookies for replay.
 4. CLI equivalent: `mvn -q exec:java -Dexec.mainClass=com.apiintel.integrations.DiscoveryCommand -Dexec.args="https://approved-host.example [--interactive]"`
 
+Inside a company network the Chromium download, the headed window, or the sandbox can be blocked — see [Connection Studio](CONNECTION_STUDIO.md#running-inside-a-company-network) for the install-through-proxy, installed-Chrome (`BROWSER_EXECUTABLE_PATH` / `BROWSER_CHANNEL=chrome`), headless (`BROWSER_HEADLESS=true`) and `--no-sandbox` (`BROWSER_ARGS`) options.
+
 Pairing boundary: interactive discovery is for the local install where the user can see and control the browser. The Spring Boot JAR remains the application entry point; Chromium is an explicit install dependency only for discovery.
 
 ## Direct HTTP replay

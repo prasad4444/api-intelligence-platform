@@ -39,6 +39,8 @@ public class PlatformUserService implements UserDetailsService {
     var existing = findByUsername(username);
     if (existing.isPresent()) {
       var row = existing.get();
+      // Deliberate: boot-time re-hash of the same env password does NOT bump
+      // password_updated_at, so restarts don't revoke everyone's sessions.
       db.update(
         "UPDATE platform_users SET password_hash=?, display_name=?, roles=?, enabled=1, updated_at=? WHERE id=?",
         encoder.encode(password),
@@ -59,6 +61,17 @@ public class PlatformUserService implements UserDetailsService {
     List<String> roles,
     boolean enabled
   ) {
+    return create(username, password, displayName, roles, enabled, null);
+  }
+
+  public Map<String, Object> create(
+    String username,
+    String password,
+    String displayName,
+    List<String> roles,
+    boolean enabled,
+    String email
+  ) {
     if (username == null || !username.matches("[a-zA-Z0-9._-]{2,60}")) {
       throw new IllegalArgumentException("Username must be 2–60 letters, digits, dots, underscores or hyphens");
     }
@@ -76,16 +89,19 @@ public class PlatformUserService implements UserDetailsService {
     if (findByUsername(username).isPresent()) {
       throw new IllegalArgumentException("Username already exists");
     }
+    String cleanEmail = validateEmail(email, null);
     String id = UUID.randomUUID().toString();
     Instant now = Instant.now();
     db.update(
-      "INSERT INTO platform_users(id,username,password_hash,display_name,roles,enabled,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+      "INSERT INTO platform_users(id,username,password_hash,display_name,roles,enabled,email,password_updated_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
       id,
       username,
       encoder.encode(password),
       displayName == null ? username : displayName,
       String.join(",", roles),
       enabled ? 1 : 0,
+      cleanEmail,
+      now.toString(),
       now.toString(),
       now.toString()
     );
@@ -99,6 +115,23 @@ public class PlatformUserService implements UserDetailsService {
     Boolean enabled,
     String password
   ) {
+    return update(id, displayName, roles, enabled, password, null);
+  }
+
+  /**
+   * Admin update. {@code email == null} leaves the email untouched;
+   * a blank email clears it. A password change stamps password_updated_at,
+   * which revokes sessions issued before the change (see
+   * PasswordChangeSessionFilter).
+   */
+  public Map<String, Object> update(
+    String id,
+    String displayName,
+    List<String> roles,
+    Boolean enabled,
+    String password,
+    String email
+  ) {
     var row = require(id);
     if (displayName != null) row.put("display_name", displayName);
     if (roles != null && !roles.isEmpty()) {
@@ -110,27 +143,49 @@ public class PlatformUserService implements UserDetailsService {
       row.put("roles", String.join(",", roles));
     }
     if (enabled != null) row.put("enabled", enabled ? 1 : 0);
+    if (email != null) row.put("email", validateEmail(email, id));
     String hash = (String) row.get("password_hash");
+    boolean passwordChanged = false;
     if (password != null && !password.isBlank()) {
       if (password.length() < 10) throw new IllegalArgumentException("Password must be at least 10 characters");
       hash = encoder.encode(password);
+      passwordChanged = true;
     }
+    String now = Instant.now().toString();
     db.update(
-      "UPDATE platform_users SET display_name=?, roles=?, enabled=?, password_hash=?, updated_at=? WHERE id=?",
+      "UPDATE platform_users SET display_name=?, roles=?, enabled=?, password_hash=?, email=?, password_updated_at=?, updated_at=? WHERE id=?",
       row.get("display_name"),
       row.get("roles"),
       row.get("enabled"),
       hash,
-      Instant.now().toString(),
+      row.get("email"),
+      passwordChanged ? now : row.get("password_updated_at"),
+      now,
       id
     );
     return publicView(require(id));
   }
 
+  /**
+   * Sets a user's password (used by the PIN reset). Always stamps
+   * password_updated_at so pre-reset sessions are revoked.
+   */
+  public void setPassword(String id, String newPassword) {
+    require(id);
+    if (newPassword == null || newPassword.length() < 10) {
+      throw new IllegalArgumentException("Password must be at least 10 characters");
+    }
+    String now = Instant.now().toString();
+    db.update(
+      "UPDATE platform_users SET password_hash=?, password_updated_at=?, updated_at=? WHERE id=?",
+      encoder.encode(newPassword), now, now, id
+    );
+  }
+
   public List<Map<String, Object>> list() {
     return db
       .queryForList(
-        "SELECT id,username,display_name,roles,enabled,created_at,updated_at FROM platform_users ORDER BY username"
+        "SELECT id,username,display_name,roles,enabled,email,created_at,updated_at FROM platform_users ORDER BY username"
       )
       .stream()
       .map(this::normalize)
@@ -140,6 +195,64 @@ public class PlatformUserService implements UserDetailsService {
   public Optional<Map<String, Object>> findByUsername(String username) {
     var rows = db.queryForList("SELECT * FROM platform_users WHERE username=?", username);
     return rows.stream().findFirst().map(this::normalize);
+  }
+
+  public Optional<Map<String, Object>> findByEmail(String email) {
+    if (email == null || email.isBlank()) return Optional.empty();
+    var rows = db.queryForList(
+        "SELECT * FROM platform_users WHERE email IS NOT NULL AND LOWER(email)=LOWER(?)",
+        email.trim());
+    return rows.stream().findFirst().map(this::normalize);
+  }
+
+  /**
+   * Forgot/reset lookup: an identifier containing '@' is an email, anything
+   * else a username. Usernames cannot contain '@' (see create()).
+   */
+  public Optional<Map<String, Object>> findByUsernameOrEmail(String identifier) {
+    if (identifier == null || identifier.isBlank()) return Optional.empty();
+    String clean = identifier.trim();
+    return clean.contains("@") ? findByEmail(clean) : findByUsername(clean);
+  }
+
+  /**
+   * When the user's password last changed via an explicit set (admin update
+   * or PIN reset). Null when never changed that way — e.g. bootstrap users,
+   * whose boot-time re-hash deliberately does not bump the stamp.
+   */
+  public Instant passwordUpdatedAt(String username) {
+    var rows = db.queryForList(
+        "SELECT password_updated_at FROM platform_users WHERE username=?", username);
+    if (rows.isEmpty()) return null;
+    Object value = rows.get(0).get("password_updated_at");
+    if (value == null) {
+      // SQLite/H2 may return the column upper-cased.
+      value = rows.get(0).get("PASSWORD_UPDATED_AT");
+    }
+    if (value == null || String.valueOf(value).isBlank()) return null;
+    try {
+      return Instant.parse(String.valueOf(value));
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  /**
+   * Validates an email for create/update. Blank clears it (null). Returns the
+   * trimmed value or null. Rejects malformed addresses and addresses already
+   * held by another user (case-insensitive); {@code selfId} exempts that user.
+   */
+  String validateEmail(String email, String selfId) {
+    if (email == null || email.isBlank()) return null;
+    String clean = email.trim();
+    if (clean.length() > 200 || !clean.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+      throw new IllegalArgumentException("Enter a valid email address");
+    }
+    var clash = findByEmail(clean);
+    if (clash.isPresent() && !String.valueOf(clash.get().get("id")).equals(selfId)) {
+      throw new IllegalArgumentException("Email is already used by another user");
+    }
+    return clean;
   }
 
   public Map<String, Object> require(String id) {
@@ -159,6 +272,7 @@ public class PlatformUserService implements UserDetailsService {
     view.put("displayName", row.get("display_name"));
     view.put("roles", Arrays.asList(String.valueOf(row.get("roles")).split(",")));
     view.put("enabled", toBool(row.get("enabled")));
+    view.put("email", row.get("email"));
     view.put("createdAt", row.get("created_at"));
     view.put("updatedAt", row.get("updated_at"));
     return view;
@@ -188,6 +302,8 @@ public class PlatformUserService implements UserDetailsService {
     if (copy.containsKey("ROLES")) copy.putIfAbsent("roles", copy.get("ROLES"));
     if (copy.containsKey("ENABLED")) copy.putIfAbsent("enabled", copy.get("ENABLED"));
     if (copy.containsKey("ID")) copy.putIfAbsent("id", copy.get("ID"));
+    if (copy.containsKey("EMAIL")) copy.putIfAbsent("email", copy.get("EMAIL"));
+    if (copy.containsKey("PASSWORD_UPDATED_AT")) copy.putIfAbsent("password_updated_at", copy.get("PASSWORD_UPDATED_AT"));
     return copy;
   }
 

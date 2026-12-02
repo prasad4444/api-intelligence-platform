@@ -80,6 +80,18 @@ Open http://localhost:8080 and sign in as `admin`. Optional accounts are `develo
 
 The admin password is the value you assigned to `ADMIN_PASSWORD`. SQLite creates `data/platform.sqlite` in the working directory of the JAR. Existing SQLite files are upgraded with Flyway forward migrations (`V3__personal_connections.sql`). The application does not migrate existing H2 records into SQLite.
 
+### Chromium inside a company network
+
+Connection Studio and browser discovery need a Chromium binary. By default Playwright downloads its own Chromium on first install (`mvn -q exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`), into `~/.cache/ms-playwright` (or `$PLAYWRIGHT_BROWSERS_PATH`). Inside a company network that download, the headed window, or the Chromium sandbox can be blocked. Work through these in order:
+
+1. **Install through the company proxy** — set `HTTPS_PROXY` / `HTTP_PROXY` (and `NO_PROXY` for internal hosts) in the terminal, then re-run the install command above. If browsers are cached centrally, point Playwright at the shared cache with `PLAYWRIGHT_BROWSERS_PATH`.
+2. **Use the Chrome/Chromium the company already installed** — set `BROWSER_EXECUTABLE_PATH` to its full path, or `BROWSER_CHANNEL=chrome` to use installed Google Chrome. No download is needed then.
+3. **No display for the headed sign-in window** — Connection Studio opens a visible Chromium window. Run on a machine with a desktop, or force headless with `BROWSER_HEADLESS=true` (interactive sign-in then has no visible window; use headless discovery instead).
+4. **Linux: missing OS libraries** — the Java-side install has no `--with-deps` equivalent; install the system libraries with `npx playwright install --with-deps chromium` where Node is available.
+5. **Sandbox blocked by policy** — add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox`. Only use this when company policy blocks the sandbox; it weakens Chromium's isolation.
+
+These map to `platform.browser.*` settings in `application.yml` (`executable-path`, `channel`, `args`, `headless`); see [Connection Studio](docs/CONNECTION_STUDIO.md#running-inside-a-company-network). When a launch fails, the session error names the likely cause and the setting to change.
+
 ### Start again after building
 
 Only Java is required to run an already-built JAR. Set your password and **the same vault key** in each new terminal, then start the application:

@@ -1,10 +1,12 @@
 package com.apiintel.studio;
 
+import com.apiintel.config.BrowserLaunchSettings;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -12,27 +14,52 @@ import org.springframework.stereotype.Component;
  * per-owner, per-connection profile directory so sign-in state survives
  * restarts. Excluded from the coverage gate (untestable browser glue), same
  * as PlaywrightCaptureTransport.
+ *
+ * <p>Which Chromium binary is launched is configurable via
+ * {@link BrowserLaunchSettings} ({@code platform.browser.*}): an installed
+ * Chrome/Chromium ({@code executable-path} / {@code channel}), extra launch
+ * args ({@code args}, e.g. {@code --no-sandbox}), and a headless override.
+ * Inside a company network the Playwright download, the headed window, or
+ * the sandbox can be blocked — see README "Chromium inside a company
+ * network". A launch failure names the likely cause and the setting to
+ * change instead of surfacing the raw Playwright error alone.
  */
 @Component
 public class PlaywrightBrowserLauncher implements BrowserLauncher {
 
   private final ObjectMapper json = new ObjectMapper();
+  private final BrowserLaunchSettings settings;
   private volatile com.microsoft.playwright.Playwright playwright;
+
+  /** Used when constructed outside Spring (StudioService fallback, DiscoveryCommand CLI). */
+  public PlaywrightBrowserLauncher() {
+    this(BrowserLaunchSettings.fromEnvironment());
+  }
+
+  @Autowired
+  public PlaywrightBrowserLauncher(BrowserLaunchSettings settings) {
+    this.settings = settings == null ? BrowserLaunchSettings.fromEnvironment() : settings;
+  }
 
   @Override
   public BrowserHandle open(OpenRequest request) throws Exception {
-    if (playwright == null) {
-      synchronized (this) {
-        if (playwright == null) playwright = com.microsoft.playwright.Playwright.create();
-      }
-    }
     String profile = request.connection().path("browserProfileDir").asText("");
     if (profile.isBlank()) throw new IllegalArgumentException("Missing browser profile directory");
-    var context = playwright.chromium().launchPersistentContext(
-      Path.of(profile),
-      new com.microsoft.playwright.BrowserType.LaunchPersistentContextOptions()
-        .setHeadless(request.headless())
-        .setIgnoreHTTPSErrors(false));
+    var options = new com.microsoft.playwright.BrowserType.LaunchPersistentContextOptions()
+      .setHeadless(settings.effectiveHeadless(request.headless()))
+      .setIgnoreHTTPSErrors(false);
+    settings.applyTo(options);
+    com.microsoft.playwright.BrowserContext context;
+    try {
+      if (playwright == null) {
+        synchronized (this) {
+          if (playwright == null) playwright = com.microsoft.playwright.Playwright.create();
+        }
+      }
+      context = playwright.chromium().launchPersistentContext(Path.of(profile), options);
+    } catch (RuntimeException e) {
+      throw new IllegalStateException(BrowserLaunchSettings.launchFailureHint(e, settings), e);
+    }
     var handle = new Handle(context);
     var page = context.newPage();
     handle.page = page;

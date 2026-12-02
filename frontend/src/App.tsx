@@ -441,64 +441,272 @@ export default function App() {
 function Login({ onLogin }: { onLogin: (u: Row) => void }) {
   const [name, setName] = useState("admin"),
     [password, setPassword] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [info, setInfo] = useState(""),
+    [view, setView] = useState<"login" | "forgot" | "reset">("login"),
+    [identifier, setIdentifier] = useState(""),
+    [pin, setPin] = useState(""),
+    [newPassword, setNewPassword] = useState(""),
+    [confirmPassword, setConfirmPassword] = useState(""),
+    [sending, setSending] = useState(false);
+  const forgotSent =
+    "If an account exists for that username or email, a reset PIN has been sent. It expires in 10 minutes.";
+  const showLogin = (message = "") => {
+    setView("login");
+    setError("");
+    setInfo(message);
+    setPin("");
+    setNewPassword("");
+    setConfirmPassword("");
+  };
+  const showForgot = () => {
+    setView("forgot");
+    setError("");
+    setInfo("");
+    setIdentifier(name);
+  };
   return (
     <div className="login">
       <div className="login-brand">
         <Activity size={34} /> API Intelligence
       </div>
-      <form
-        className="login-card"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          try {
-            await request("/login", {
-              method: "POST",
-              headers: { "Content-Type": "application/x-www-form-urlencoded" },
-              body: new URLSearchParams({
-                username: name,
-                password,
-              }).toString(),
-            });
-            resetCsrf();
-            onLogin(await request("/me"));
-          } catch (error) {
-            setError(error instanceof Error ? error.message : "Sign-in failed.");
-          }
-        }}
-      >
-        <Badge tone="green">YOUR ENGINEERING CONTROL PLANE</Badge>
-        <h1>Welcome to your workspace.</h1>
-        <p className="muted">
-          Contracts, tests, delivery and AI agents. Connected.
-        </p>
-        <Field label="Username">
-          <input
-            autoComplete="username"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
-        <Field label="Password">
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </Field>
-        {error && (
-          <p className="error" role="alert">
-            {error}
+      {view === "login" && (
+        <form
+          className="login-card"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await request("/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({
+                  username: name,
+                  password,
+                }).toString(),
+              });
+              resetCsrf();
+              onLogin(await request("/me"));
+            } catch (error) {
+              setError(error instanceof Error ? error.message : "Sign-in failed.");
+            }
+          }}
+        >
+          <Badge tone="green">YOUR ENGINEERING CONTROL PLANE</Badge>
+          <h1>Welcome to your workspace.</h1>
+          <p className="muted">
+            Contracts, tests, delivery and AI agents. Connected.
           </p>
-        )}
-        <button className="primary" type="submit">
-          Sign in <ArrowUpRight size={18} />
-        </button>
-        <small>
-          Use the account configured by your platform administrator.
-        </small>
-      </form>
+          <Field label="Username">
+            <input
+              autoComplete="username"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Field label="Password">
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {info && <p role="status">{info}</p>}
+          <button className="primary" type="submit">
+            Sign in <ArrowUpRight size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={showForgot}
+            style={{
+              background: "none",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              textDecoration: "underline",
+            }}
+          >
+            Forgot password?
+          </button>
+          <small>
+            Use the account configured by your platform administrator.
+          </small>
+        </form>
+      )}
+      {view === "forgot" && (
+        <form
+          className="login-card"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError("");
+            setSending(true);
+            try {
+              await post("/auth/forgot-password", { identifier });
+              setInfo(forgotSent);
+              setView("reset");
+            } catch (error) {
+              setError(
+                error instanceof Error ? error.message : "Could not send a reset PIN.",
+              );
+            } finally {
+              setSending(false);
+            }
+          }}
+        >
+          <Badge tone="green">YOUR ENGINEERING CONTROL PLANE</Badge>
+          <h1>Reset your password.</h1>
+          <p className="muted">
+            Enter your username or the email your administrator set for your
+            account. If it matches an account, a 6-digit PIN will be sent to
+            that email.
+          </p>
+          <Field label="Username or email">
+            <input
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+            />
+          </Field>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="primary" type="submit" disabled={sending || !identifier.trim()}>
+            Send reset PIN <ArrowUpRight size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => showLogin()}
+            style={{
+              background: "none",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              textDecoration: "underline",
+            }}
+          >
+            Back to sign in
+          </button>
+        </form>
+      )}
+      {view === "reset" && (
+        <form
+          className="login-card"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError("");
+            if (newPassword !== confirmPassword) {
+              setError("The new passwords do not match.");
+              return;
+            }
+            if (newPassword.length < 10) {
+              setError("The new password must be at least 10 characters.");
+              return;
+            }
+            setSending(true);
+            try {
+              await post("/auth/reset-password", {
+                identifier,
+                pin,
+                newPassword,
+              });
+              showLogin("Password updated. Sign in with your new password.");
+            } catch (error) {
+              setError(
+                error instanceof Error ? error.message : "Could not reset the password.",
+              );
+            } finally {
+              setSending(false);
+            }
+          }}
+        >
+          <Badge tone="green">YOUR ENGINEERING CONTROL PLANE</Badge>
+          <h1>Enter your reset PIN.</h1>
+          <p className="muted">
+            {info || "The 6-digit PIN was sent to your email. It expires in 10 minutes and can be used once."}
+          </p>
+          <Field label="Username or email">
+            <input
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+            />
+          </Field>
+          <Field label="6-digit PIN">
+            <input
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ""))}
+            />
+          </Field>
+          <Field label="New password">
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+          </Field>
+          <Field label="Confirm new password">
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
+          </Field>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          <button
+            className="primary"
+            type="submit"
+            disabled={sending || pin.length !== 6 || !newPassword}
+          >
+            Reset password <ArrowUpRight size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={showForgot}
+            style={{
+              background: "none",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              textDecoration: "underline",
+            }}
+          >
+            Resend PIN
+          </button>
+          <button
+            type="button"
+            onClick={() => showLogin()}
+            style={{
+              background: "none",
+              border: "none",
+              padding: 0,
+              cursor: "pointer",
+              textDecoration: "underline",
+            }}
+          >
+            Back to sign in
+          </button>
+          <small>
+            The PIN expires in 10 minutes and stops working after 5 wrong
+            attempts.
+          </small>
+        </form>
+      )}
     </div>
   );
 }
