@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link2, PlugZap, RefreshCw, Unplug } from "lucide-react";
+import { Link2, PlugZap, RefreshCw, Trash2, Unplug } from "lucide-react";
 import { del, post, request, pretty, type Row } from "./api";
 import { Badge, Field, Panel } from "./components";
+import { AuditView } from "./AuditView";
 
 const providers = [
-  "jira", "github", "github-copilot", "copilot", "devin", "stylus", "custom",
+  "jira", "confluence", "github", "github-copilot", "copilot", "devin", "stylus", "custom",
 ];
 
 export function PersonalConnections({
@@ -29,6 +30,7 @@ export function PersonalConnections({
   const [saved, setSaved] = useState<Row[]>([]);
   const [replay, setReplay] = useState<Row>();
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const mine = connections.filter(item => !providerFilter || item.provider === providerFilter);
   const active = mine.find(item => item.id === selected) || mine[0];
@@ -40,6 +42,7 @@ export function PersonalConnections({
   async function run(label: string, work: () => Promise<void>) {
     setBusy(label);
     setError("");
+    setNotice("");
     try {
       await work();
       onChange?.();
@@ -78,6 +81,16 @@ export function PersonalConnections({
             setCredential("");
           })}><PlugZap size={15} /> Connect</button>
         </div>
+        <div className="toolbar">
+          <button disabled={!!busy || !mine.length} onClick={() => void run("dedupe", async () => {
+            const result = await post("/connections/dedupe", {});
+            const removed = Array.isArray(result?.removed) ? result.removed.length : 0;
+            setNotice(removed
+              ? `Removed ${removed} duplicate connection${removed === 1 ? "" : "s"}.`
+              : "No duplicate connections found.");
+          })}>Clean up duplicates</button>
+        </div>
+        {notice && <p className="muted">{notice}</p>}
         <RecordsStates rows={mine} selected={active?.id} onSelect={setSelected} busy={busy}
           onTest={id => void run("test", async () => { await post("/connections/" + id + "/test", { confirmSyntheticPrompt: true }); })}
           onReconnect={id => void run("reconnect", async () => {
@@ -85,6 +98,14 @@ export function PersonalConnections({
             setCredential("");
           })}
           onDisconnect={id => void run("disconnect", async () => { await del("/connections/" + id); })}
+          onDelete={id => {
+            if (!window.confirm("Delete this connection? Its saved credential is removed and this cannot be undone.")) return;
+            void run("delete", async () => {
+              const result = await post("/connections/" + id + "/delete", {});
+              setNotice(`Deleted connection ${result?.deleted || id}.`);
+              if (selected === id) setSelected("");
+            });
+          }}
         />
       </Panel>
       {active && <Panel title="Browser discovery and HTTP replay" action={<Badge>Playwright + direct HTTP</Badge>}>
@@ -110,14 +131,15 @@ export function PersonalConnections({
           })} />
         {replay && <pre className="code output">{pretty(replay)}</pre>}
       </Panel>}
+      <AuditView />
       {error && <p role="alert" className="error">{error}</p>}
     </section>
   );
 }
 
-function RecordsStates({ rows, selected, onSelect, onTest, onReconnect, onDisconnect, busy }: {
+function RecordsStates({ rows, selected, onSelect, onTest, onReconnect, onDisconnect, onDelete, busy }: {
   rows: Row[]; selected?: string; onSelect: (id: string) => void;
-  onTest: (id: string) => void; onReconnect: (id: string) => void; onDisconnect: (id: string) => void; busy: string;
+  onTest: (id: string) => void; onReconnect: (id: string) => void; onDisconnect: (id: string) => void; onDelete: (id: string) => void; busy: string;
 }) {
   if (!rows.length) return <p className="muted">No personal connections yet.</p>;
   return <div className="records">
@@ -127,10 +149,20 @@ function RecordsStates({ rows, selected, onSelect, onTest, onReconnect, onDiscon
       </button>
       <Badge tone={row.state === "CONNECTED" ? "green" : row.state === "ERROR" ? "red" : "amber"}>{row.state || "NOT_CONNECTED"}</Badge>
       {row.verifiedIdentity && <span className="muted">{row.verifiedIdentity}</span>}
+      {(row.state === "ERROR" || row.state === "RECONNECT_REQUIRED") && row.lastError && (
+        <p className="error">{row.lastError}</p>
+      )}
+      {row.lastTestedAt && (
+        <span className="muted">Last tested {new Date(row.lastTestedAt).toLocaleString()}{row.lastTestedStatus ? ` · ${row.lastTestedStatus}` : ""}</span>
+      )}
+      {row.provider === "github" && row.verifiedScopes && (
+        <span className="muted">Scopes: {Array.isArray(row.verifiedScopes) ? row.verifiedScopes.join(", ") : String(row.verifiedScopes)}</span>
+      )}
       <div className="toolbar">
         <button disabled={!!busy} onClick={() => onTest(row.id)}>Test</button>
         <button disabled={!!busy} onClick={() => onReconnect(row.id)}><RefreshCw size={14} /> Reconnect</button>
         <button disabled={!!busy} onClick={() => onDisconnect(row.id)}><Unplug size={14} /> Disconnect</button>
+        <button disabled={!!busy} onClick={() => onDelete(row.id)}><Trash2 size={14} /> Delete</button>
       </div>
     </div>)}
   </div>;

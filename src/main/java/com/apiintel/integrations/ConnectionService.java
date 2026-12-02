@@ -1,11 +1,13 @@
 package com.apiintel.integrations;
 
+import com.apiintel.audit.AuditService;
 import com.apiintel.security.PlatformUserService;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
+import java.time.Instant;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -17,7 +19,7 @@ public class ConnectionService {
 
   public static final Set<String> PROVIDERS = Set.of(
     "jira", "github", "github-copilot", "copilot", "devin", "stylus", "friday",
-    "openai", "anthropic", "azure", "ollama", "custom", "splunk"
+    "openai", "anthropic", "azure", "ollama", "custom", "splunk", "confluence"
   );
   public static final Set<String> STATES = Set.of(
     "NOT_CONNECTED", "CONNECTED", "RECONNECT_REQUIRED", "ERROR"
@@ -31,19 +33,22 @@ public class ConnectionService {
   private final PlatformUserService users;
   private final IntegrationService integrations;
   private final ApprovedHosts approved;
+  private final AuditService audit;
 
   public ConnectionService(
     RecordStore store,
     Vault vault,
     PlatformUserService users,
     IntegrationService integrations,
-    ApprovedHosts approved
+    ApprovedHosts approved,
+    AuditService audit
   ) {
     this.store = store;
     this.vault = vault;
     this.users = users;
     this.integrations = integrations;
     this.approved = approved;
+    this.audit = audit;
   }
 
   public List<ObjectNode> listMine(String username) {
@@ -66,6 +71,27 @@ public class ConnectionService {
   }
 
   public ObjectNode connect(ObjectNode input, String username) {
+    return connectInternal(input, username, "connection:connect");
+  }
+
+  /** Reconnect posts the same body as connect plus the row id; audited distinctly. */
+  public ObjectNode reconnect(String id, ObjectNode input, String username) {
+    input.put("id", id);
+    return connectInternal(input, username, "connection:reconnect");
+  }
+
+  private ObjectNode connectInternal(ObjectNode input, String username, String auditAction) {
+    try {
+      return connectBody(input, username, auditAction);
+    } catch (RuntimeException e) {
+      auditRecord(username, auditAction, input.path("provider").asText(""),
+        input.path("id").asText(""), "FAILURE",
+        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+      throw e;
+    }
+  }
+
+  private ObjectNode connectBody(ObjectNode input, String username, String auditAction) {
     var owner = users.requireUsername(username);
     String ownerId = String.valueOf(owner.get("id"));
     String provider = input.path("provider").asText();
@@ -74,13 +100,27 @@ public class ConnectionService {
     if (input.hasNonNull("id")) {
       connection = getOwned(input.path("id").asText(), username);
     } else {
-      connection = store.parse("{}");
-      connection.put("ownerId", ownerId);
-      connection.put("owner", username);
-      connection.put("provider", provider);
-      connection.put("state", "NOT_CONNECTED");
-      connection.put("enabled", true);
-      connection.putArray("allowedRoles").add("ADMIN").add("DEVELOPER").add("TESTER");
+      // Dedupe: the Connect form posts no id, which used to insert one row
+      // per submit (three duplicate "My Jira" / "Github" rows). When a
+      // connection already exists for this owner + provider + site, update
+      // that row instead of inserting another one. The dedupe key
+      // normalizes github.com to api.github.com, so rows stored under the
+      // website host collapse with rows stored under the API host.
+      String dedupeHost = normalizedSiteHost(provider, siteHostFromBase(effectiveBaseUrl(input)));
+      ObjectNode existing = dedupeHost.isBlank() ? null : findExisting(ownerId, provider, dedupeHost);
+      if (existing != null) {
+        connection = existing;
+        connection.put("verifiedIdentity", "");
+        connection.put("lastError", "");
+      } else {
+        connection = store.parse("{}");
+        connection.put("ownerId", ownerId);
+        connection.put("owner", username);
+        connection.put("provider", provider);
+        connection.put("state", "NOT_CONNECTED");
+        connection.put("enabled", true);
+        connection.putArray("allowedRoles").add("ADMIN").add("DEVELOPER").add("TESTER");
+      }
     }
     if (input.hasNonNull("definitionId")) {
       var definition = store.get("integrations", input.path("definitionId").asText());
@@ -122,9 +162,9 @@ public class ConnectionService {
     if (name.isBlank()) connection.put("name", provider + " · " + username);
     String baseUrl = connection.path("baseUrl").asText();
     if (baseUrl.isBlank()) throw new IllegalArgumentException("Enter the provider base URL");
-    URI uri = URI.create(baseUrl);
-    connection.put("siteHost", uri.getHost() == null ? "" : uri.getHost());
-    approved.approve(baseUrl);
+    normalizeGithub(connection);
+    connection.put("siteHost", siteHostFromBase(connection.path("baseUrl").asText()));
+    approved.approve(connection.path("baseUrl").asText());
     String credential = input.path("credential").asText("");
     connection = store.save("connections", connection, username);
     if (!credential.isBlank()) {
@@ -141,25 +181,46 @@ public class ConnectionService {
     }
     if (!connection.path("hasCredential").asBoolean() && !"NONE".equals(connection.path("authType").asText("NONE"))) {
       connection.put("state", "NOT_CONNECTED");
-      return redact(store.save("connections", connection, username));
+      connection.put("verifiedIdentity", "");
+      connection.put("lastError", "");
+      var saved = redact(store.save("connections", connection, username));
+      auditRecord(username, auditAction, provider, connection.path("id").asText(),
+        "FAILURE", "No credential stored for this connection");
+      return saved;
     }
-    return redact(verify(connection.path("id").asText(), username, false));
+    var verified = verify(connection.path("id").asText(), username, false);
+    boolean connected = "CONNECTED".equals(verified.path("state").asText());
+    auditRecord(username, auditAction, provider, connection.path("id").asText(),
+      connected ? "SUCCESS" : "FAILURE",
+      connected ? "Connection verified" : verified.path("lastError").asText("Connection failed"));
+    return verified;
   }
 
   public ObjectNode verify(String id, String username, boolean syntheticAiAllowed) {
     var connection = getOwned(id, username);
+    String provider = connection.path("provider").asText();
+    String outcome = "SUCCESS";
+    String reason = "Connection verified";
     try {
+      connection = healStoredGithub(connection, username);
       var runtime = runtimeConfig(connection);
-      String provider = connection.path("provider").asText();
       String identity = "";
+      String verifiedScopes = null;
       switch (provider) {
         case "jira" -> {
           var profile = integrations.call(runtime, "GET", jiraApi(runtime) + "/myself", null, username);
           identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
         }
         case "github" -> {
-          var profile = integrations.call(runtime, "GET", "/user", null, username);
+          var result = integrations.callWithHeaders(runtime, "GET", "/user", null, username);
+          var profile = result.body();
           identity = profile.path("login").asText("github-user");
+          String scopes = result.headers().getFirst("x-oauth-scopes");
+          if (scopes != null && !scopes.isBlank()) verifiedScopes = scopes.trim();
+        }
+        case "confluence" -> {
+          var profile = integrations.call(runtime, "GET", "/rest/api/user/current", null, username);
+          identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
         }
         case "github-copilot", "copilot", "devin", "stylus", "friday", "openai", "anthropic", "azure", "ollama", "custom" -> {
           if (runtime.path("aiChatEnabled").asBoolean() || Set.of("openai", "anthropic", "azure", "ollama", "friday").contains(provider)) {
@@ -186,6 +247,7 @@ public class ConnectionService {
       }
       connection.put("state", "CONNECTED");
       connection.put("verifiedIdentity", identity);
+      if (verifiedScopes != null) connection.put("verifiedScopes", verifiedScopes);
       connection.put("lastError", "");
       connection.put("enabled", true);
     } catch (IllegalArgumentException e) {
@@ -196,18 +258,39 @@ public class ConnectionService {
       connection.put("state", reconnect ? "RECONNECT_REQUIRED" : "ERROR");
       connection.put("lastError", message);
       connection.put("verifiedIdentity", "");
+      connection.put("verifiedScopes", "");
+      outcome = "FAILURE";
+      reason = message;
+    } catch (RuntimeException e) {
+      // verify() never throws out without persisting state + lastError:
+      // anything that is not a provider error (store, guard, coding error)
+      // is recorded as ERROR instead of leaving a stale state behind.
+      String message = e.getMessage() == null || e.getMessage().isBlank()
+        ? "Verification failed (" + e.getClass().getSimpleName() + ")"
+        : "Verification failed: " + e.getMessage();
+      connection.put("state", "ERROR");
+      connection.put("lastError", message);
+      connection.put("verifiedIdentity", "");
+      connection.put("verifiedScopes", "");
+      outcome = "FAILURE";
+      reason = message;
     }
+    connection.put("lastTestedAt", Instant.now().toString());
+    connection.put("lastTestedStatus", connection.path("state").asText());
     // The verification call may update the record itself (drift counters),
     // so merge the state fields onto the current revision before saving.
     try {
       var current = store.get("connections", id);
-      for (String f : List.of("state", "verifiedIdentity", "lastError", "enabled")) {
+      for (String f : List.of("state", "verifiedIdentity", "lastError", "enabled",
+          "lastTestedAt", "lastTestedStatus", "verifiedScopes")) {
         if (connection.has(f)) current.set(f, connection.get(f));
       }
       connection = current;
     } catch (RuntimeException ignored) {
     }
-    return redact(store.save("connections", connection, username));
+    var saved = redact(store.save("connections", connection, username));
+    auditRecord(username, "connection:test", provider, id, outcome, reason);
+    return saved;
   }
 
   public ObjectNode disconnect(String id, String username) {
@@ -229,7 +312,73 @@ public class ConnectionService {
     connection.put("secretRef", "");
     connection.put("enabled", false);
     store.audit(username, "connection:disconnect", id);
+    auditRecord(username, "connection:disconnect", connection.path("provider").asText(), id,
+      "SUCCESS", "Connection disconnected");
     return redact(store.save("connections", connection, username));
+  }
+
+  /**
+   * Hard delete: removes the connection row and every vault secret scoped
+   * to it. DELETE /{id} stays a disconnect (credential cleared, row kept).
+   */
+  public ObjectNode deleteConnection(String id, String username) {
+    var connection = getOwned(id, username);
+    String provider = connection.path("provider").asText();
+    hardDeleteRow(connection, username);
+    auditRecord(username, "connection:delete", provider, id, "SUCCESS", "Connection deleted");
+    var out = store.parse("{}");
+    out.put("deleted", id);
+    return out;
+  }
+
+  /**
+   * Removes duplicate connections for the caller: groups by provider +
+   * site, keeps the newest CONNECTED row (else the newest row) per group
+   * and hard-deletes the rest. Rows without a site are never grouped.
+   * Kept GitHub rows are healed to the API host/auth in the same pass.
+   */
+  public ObjectNode dedupeMine(String username) {
+    var owner = users.requireUsername(username);
+    String ownerId = String.valueOf(owner.get("id"));
+    Map<String, List<ObjectNode>> groups = new LinkedHashMap<>();
+    for (var c : store.list("connections")) {
+      if (!ownerId.equals(c.path("ownerId").asText())) continue;
+      String provider = c.path("provider").asText();
+      String host = normalizedSiteHost(provider,
+        c.path("siteHost").asText("").isBlank()
+          ? siteHostFromBase(c.path("baseUrl").asText(""))
+          : c.path("siteHost").asText(""));
+      if (host.isBlank()) continue;
+      groups.computeIfAbsent(provider + "\n" + host, k -> new ArrayList<>()).add(c);
+    }
+    var removed = new ArrayList<String>();
+    var kept = new ArrayList<String>();
+    for (var rows : groups.values()) {
+      rows.sort((a, b) -> {
+        int sa = "CONNECTED".equals(a.path("state").asText()) ? 0 : 1;
+        int sb = "CONNECTED".equals(b.path("state").asText()) ? 0 : 1;
+        if (sa != sb) return Integer.compare(sa, sb);
+        int byTime = b.path("updatedAt").asText("").compareTo(a.path("updatedAt").asText(""));
+        return byTime != 0 ? byTime : Integer.compare(b.path("revision").asInt(0), a.path("revision").asInt(0));
+      });
+      var keep = rows.get(0);
+      kept.add(keep.path("id").asText());
+      healStoredGithub(keep, username);
+      for (int i = 1; i < rows.size(); i++) {
+        var duplicate = rows.get(i);
+        String dupId = duplicate.path("id").asText();
+        hardDeleteRow(duplicate, username);
+        removed.add(dupId);
+        auditRecord(username, "connection:dedupe", duplicate.path("provider").asText(), dupId,
+          "SUCCESS", "Removed duplicate of " + keep.path("id").asText());
+      }
+    }
+    var out = store.parse("{}");
+    var removedArray = out.putArray("removed");
+    removed.forEach(removedArray::add);
+    var keptArray = out.putArray("kept");
+    kept.forEach(keptArray::add);
+    return out;
   }
 
   public ObjectNode runtimeConfig(ObjectNode connection) {
@@ -291,6 +440,16 @@ public class ConnectionService {
     store.save("connections", connection, username);
   }
 
+  private void hardDeleteRow(ObjectNode connection, String username) {
+    String ownerId = connection.path("ownerId").asText("");
+    String id = connection.path("id").asText("");
+    if (!ownerId.isBlank() && !id.isBlank()) {
+      vault.deleteConnection(ownerId, id);
+    }
+    invalidatePending(connection, username);
+    store.delete("connections", id, username);
+  }
+
   private void invalidatePending(ObjectNode connection, String username) {
     String id = connection.path("id").asText();
     for (var event : store.list("events")) {
@@ -302,6 +461,109 @@ public class ConnectionService {
         store.save("events", event, username);
       }
     }
+  }
+
+  /**
+   * Per-user audit via AuditService (implemented by the audit worker).
+   * The null guard keeps this service usable in tests that wire it by hand
+   * without an audit bean; production wiring always provides one. Auditing
+   * must never break the connection operation itself, so audit failures are
+   * swallowed. Reason never contains credentials or tokens.
+   */
+  private void auditRecord(String actor, String action, String provider, String connectionId, String outcome, String reason) {
+    if (audit == null) return;
+    try {
+      audit.record(actor, action, provider, connectionId, outcome, reason == null ? "" : reason);
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * GitHub REST API normalization. The API lives at https://api.github.com;
+   * https://github.com is the website (GET /user there is a 302 to the
+   * login page, which verify records as ERROR). Classic PATs authenticate
+   * as {@code Authorization: Bearer <token>}; API_KEY sends the PAT as an
+   * {@code X-API-Key} header that GitHub ignores. Enterprise hosts are
+   * left untouched — only github.com is rewritten.
+   */
+  private void normalizeGithub(ObjectNode connection) {
+    if (!"github".equals(connection.path("provider").asText())) return;
+    String host = siteHostFromBase(connection.path("baseUrl").asText(""));
+    if ("github.com".equals(host) || host.endsWith(".github.com")) {
+      connection.put("baseUrl", "https://api.github.com");
+    }
+    if ("API_KEY".equals(connection.path("authType").asText(""))) {
+      connection.put("authType", "BEARER");
+    }
+    connection.put("siteHost", siteHostFromBase(connection.path("baseUrl").asText("")));
+  }
+
+  /**
+   * Heals an already-stored GitHub row: github.com is the website, not the
+   * API, and API_KEY sends the PAT in a header GitHub ignores. Rows saved
+   * before the fix are corrected on the next verify (and on connect), so
+   * the user never has to retype the connection.
+   */
+  private ObjectNode healStoredGithub(ObjectNode connection, String username) {
+    if (!"github".equals(connection.path("provider").asText())) return connection;
+    String beforeBase = connection.path("baseUrl").asText("");
+    String beforeAuth = connection.path("authType").asText("");
+    String beforeHost = connection.path("siteHost").asText("");
+    normalizeGithub(connection);
+    if (beforeBase.equals(connection.path("baseUrl").asText(""))
+        && beforeAuth.equals(connection.path("authType").asText(""))
+        && beforeHost.equals(connection.path("siteHost").asText(""))) {
+      return connection;
+    }
+    return store.save("connections", connection, username);
+  }
+
+  /** Newest connection for the same owner + provider + site, or null. */
+  private ObjectNode findExisting(String ownerId, String provider, String dedupeHost) {
+    return store.list("connections").stream()
+      .filter(c -> ownerId.equals(c.path("ownerId").asText()))
+      .filter(c -> provider.equals(c.path("provider").asText()))
+      .filter(c -> dedupeHost.equals(normalizedSiteHost(provider,
+        c.path("siteHost").asText("").isBlank()
+          ? siteHostFromBase(c.path("baseUrl").asText(""))
+          : c.path("siteHost").asText(""))))
+      .max((a, b) -> {
+        int byTime = a.path("updatedAt").asText("").compareTo(b.path("updatedAt").asText(""));
+        return byTime != 0 ? byTime : Integer.compare(a.path("revision").asInt(0), b.path("revision").asInt(0));
+      })
+      .orElse(null);
+  }
+
+  /** Base URL the connect input would resolve to (input wins over the definition). */
+  private String effectiveBaseUrl(ObjectNode input) {
+    if (input.hasNonNull("baseUrl")) return input.path("baseUrl").asText("");
+    if (input.hasNonNull("definitionId")) {
+      try {
+        return store.get("integrations", input.path("definitionId").asText()).path("baseUrl").asText("");
+      } catch (RuntimeException ignored) {
+        return "";
+      }
+    }
+    return "";
+  }
+
+  private static String siteHostFromBase(String baseUrl) {
+    if (baseUrl == null || baseUrl.isBlank()) return "";
+    try {
+      URI uri = URI.create(baseUrl.trim());
+      return uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+    } catch (IllegalArgumentException e) {
+      return "";
+    }
+  }
+
+  /** Dedupe-key host: github.com rows and api.github.com rows are the same connection. */
+  private static String normalizedSiteHost(String provider, String siteHost) {
+    String host = siteHost == null ? "" : siteHost.trim().toLowerCase(Locale.ROOT);
+    if ("github".equals(provider) && ("github.com".equals(host) || host.endsWith(".github.com"))) {
+      return "api.github.com";
+    }
+    return host;
   }
 
   private void mergeDefinition(ObjectNode connection, ObjectNode definition) {
@@ -317,7 +579,7 @@ public class ConnectionService {
     }
     if (definition.has("aiHeaders")) connection.set("aiHeaders", definition.path("aiHeaders").deepCopy());
     if (definition.has("eventSignals")) connection.set("eventSignals", definition.path("eventSignals").deepCopy());
-    if (connection.path("name").asText().isBlank()) {
+    if (connection.path("name").isBlank()) {
       connection.put("name", definition.path("name").asText(definition.path("provider").asText()) + " (personal)");
     }
   }

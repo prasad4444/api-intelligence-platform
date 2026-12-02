@@ -73,7 +73,7 @@ class ConnectorBuilderTest {
         .thenAnswer(a -> java.net.URI.create(a.getArgument(0)));
     approved = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
     integrations = new IntegrationService(store, vault, guard, approved, "http://localhost:18080");
-    connections = new ConnectionService(store, vault, users, integrations, approved);
+    connections = new ConnectionService(store, vault, users, integrations, approved, org.mockito.Mockito.mock(com.apiintel.audit.AuditService.class));
     activity = new ActivityLog(db);
     jira = new JiraService(store, connections, integrations,
         new com.apiintel.oauth.TokenRefresher(store, vault, approved));

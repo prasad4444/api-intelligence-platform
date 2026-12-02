@@ -10,13 +10,17 @@ Providers block framing — `X-Frame-Options` and CSP `frame-ancestors` — and 
 
 ### Running inside a company network
 
-Chromium comes from Playwright's own download (`install chromium`, cached under `~/.cache/ms-playwright` or `$PLAYWRIGHT_BROWSERS_PATH`) — the app never bundles a browser. Inside a company network, launch commonly fails because the download was blocked by the proxy/firewall, the headed window has no display, the Linux OS libraries are missing, or the Chromium sandbox is blocked. Work through these in order:
+**Recommended: skip the Playwright Chromium download entirely and use the Chrome already installed on the machine.** Set `BROWSER_EXECUTABLE_PATH` to the full path of the installed `chrome.exe` — on Windows usually `C:\Program Files\Google\Chrome\Application\chrome.exe` (older 32-bit installs: `C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`; per-user installs: `%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe`) — or set `BROWSER_CHANNEL=chrome`. If Chrome lives elsewhere, find the exact path at `chrome://version` (**Executable Path**), from the Chrome shortcut's **Properties → Target**, or with `where chrome`. With either setting the platform launches the installed Chrome directly and **never attempts the Playwright Chromium download**.
 
-1. Install through the proxy: set `HTTPS_PROXY` / `HTTP_PROXY` in the terminal and re-run the Playwright install, or point at a shared cache with `PLAYWRIGHT_BROWSERS_PATH`.
-2. Point at the company's installed Chrome/Chromium instead: `BROWSER_EXECUTABLE_PATH=<full path to chrome>` or `BROWSER_CHANNEL=chrome`.
-3. If there is no display for the headed sign-in window, run where a desktop exists, or force headless with `BROWSER_HEADLESS=true` (interactive sign-in then has no visible window).
-4. On Linux, install the OS libraries with `npx playwright install --with-deps chromium`.
-5. If the sandbox is blocked, add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox` — only when policy blocks the sandbox.
+**Confirmed failure this replaces (2026-12-01, Windows, Playwright for Java):** Playwright tried to download Chromium 131.0.6778.33 (playwright build v1148, `chromium-win64.zip`) and failed on **every** mirror (`playwright.azureedge.net`, `playwright-akamai.azureedge.net`, `playwright-verizon.azureedge.net`) with `Error: self-signed certificate in certificate chain`, code `SELF_SIGNED_CERT_IN_CHAIN`, at `TLSSocket.onConnectSecure` — ending in `Failed to install browsers / Download failure, code=1`. Cause: the company network does TLS interception — its proxy re-signs TLS with a corporate CA that Node.js does not trust. This is a download problem, not a sandbox, headless, or display problem.
+
+**Secondary alternative — fix the download itself (only if installed Chrome is not an option):** trust the corporate CA by pointing `NODE_EXTRA_CA_CERTS` at the company's root CA `.pem` file, set `HTTPS_PROXY` / `HTTP_PROXY` (and `NO_PROXY` for internal hosts) in the terminal, then re-run the Playwright install; or point at a shared browser cache with `PLAYWRIGHT_BROWSERS_PATH` (default cache: `~/.cache/ms-playwright`). Never disable TLS verification to work around this.
+
+Other company-network issues, in order:
+
+1. If there is no display for the headed sign-in window, run where a desktop exists, or force headless with `BROWSER_HEADLESS=true` (interactive sign-in then has no visible window).
+2. On Linux, install the OS libraries with `npx playwright install --with-deps chromium`.
+3. If the sandbox is blocked, add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox` — only when policy blocks the sandbox.
 
 These are `platform.browser.*` settings (`executable-path`, `channel`, `args`, `headless` in `application.yml`). When a launch fails, the session error names the likely cause and the setting to change.
 

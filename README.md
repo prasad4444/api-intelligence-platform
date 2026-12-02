@@ -82,13 +82,31 @@ The admin password is the value you assigned to `ADMIN_PASSWORD`. SQLite creates
 
 ### Chromium inside a company network
 
-Connection Studio and browser discovery need a Chromium binary. By default Playwright downloads its own Chromium on first install (`mvn -q exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`), into `~/.cache/ms-playwright` (or `$PLAYWRIGHT_BROWSERS_PATH`). Inside a company network that download, the headed window, or the Chromium sandbox can be blocked. Work through these in order:
+Connection Studio and browser discovery need a Chromium binary. **The recommended setup on a company network is to skip the Playwright Chromium download entirely and use the Chrome already installed on the machine.** With either setting below, the platform launches the installed Chrome directly and never attempts the Playwright Chromium download — so the download failure in the next paragraph cannot happen.
 
-1. **Install through the company proxy** — set `HTTPS_PROXY` / `HTTP_PROXY` (and `NO_PROXY` for internal hosts) in the terminal, then re-run the install command above. If browsers are cached centrally, point Playwright at the shared cache with `PLAYWRIGHT_BROWSERS_PATH`.
-2. **Use the Chrome/Chromium the company already installed** — set `BROWSER_EXECUTABLE_PATH` to its full path, or `BROWSER_CHANNEL=chrome` to use installed Google Chrome. No download is needed then.
-3. **No display for the headed sign-in window** — Connection Studio opens a visible Chromium window. Run on a machine with a desktop, or force headless with `BROWSER_HEADLESS=true` (interactive sign-in then has no visible window; use headless discovery instead).
-4. **Linux: missing OS libraries** — the Java-side install has no `--with-deps` equivalent; install the system libraries with `npx playwright install --with-deps chromium` where Node is available.
-5. **Sandbox blocked by policy** — add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox`. Only use this when company policy blocks the sandbox; it weakens Chromium's isolation.
+**Recommended — use installed Chrome (Windows):**
+
+```powershell
+# PowerShell, in the terminal that starts the app:
+$env:BROWSER_EXECUTABLE_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+# — or, equivalently —
+$env:BROWSER_CHANNEL = "chrome"
+```
+
+- `BROWSER_EXECUTABLE_PATH` is the full path to the installed `chrome.exe`. Standard 64-bit installs use `C:\Program Files\Google\Chrome\Application\chrome.exe`; older 32-bit installs use `C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`, and per-user installs live under `%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe`.
+- If Chrome is installed elsewhere, find the exact path in Chrome itself at `chrome://version` (read the **Executable Path** line), or right-click the Chrome shortcut → **Properties** → **Target**, or run `where chrome` in Command Prompt.
+- `BROWSER_CHANNEL=chrome` is the shorter alternative: it tells Playwright to launch the installed Google Chrome by channel name instead of a file path. Use it when the exact path varies between machines.
+- These map to `platform.browser.*` settings in `application.yml` (`executable-path`, `channel`); see [Connection Studio](docs/CONNECTION_STUDIO.md#running-inside-a-company-network).
+
+**Confirmed failure this replaces (2026-12-01, Windows, Playwright for Java):** Playwright tried to download Chromium 131.0.6778.33 (playwright build v1148, `chromium-win64.zip`) and failed on **every** mirror (`playwright.azureedge.net`, `playwright-akamai.azureedge.net`, `playwright-verizon.azureedge.net`) with `Error: self-signed certificate in certificate chain`, code `SELF_SIGNED_CERT_IN_CHAIN`, at `TLSSocket.onConnectSecure` — ending in `Failed to install browsers / Download failure, code=1`. Cause: the company network does TLS interception — its proxy re-signs TLS with a corporate CA that Node.js does not trust. This is a download problem, not a sandbox, headless, or display problem.
+
+**Secondary alternative — fix the download itself (only if installed Chrome is not an option):** trust the corporate CA for the download by pointing `NODE_EXTRA_CA_CERTS` at the company's root CA `.pem` file, set `HTTPS_PROXY` / `HTTP_PROXY` (and `NO_PROXY` for internal hosts) in the terminal, then re-run the install (`mvn -q exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`). If browsers are cached centrally, point Playwright at the shared cache with `PLAYWRIGHT_BROWSERS_PATH`. Never disable TLS verification to work around this.
+
+Other company-network issues, in order:
+
+1. **No display for the headed sign-in window** — Connection Studio opens a visible Chromium window. Run on a machine with a desktop, or force headless with `BROWSER_HEADLESS=true` (interactive sign-in then has no visible window; use headless discovery instead).
+2. **Linux: missing OS libraries** — the Java-side install has no `--with-deps` equivalent; install the system libraries with `npx playwright install --with-deps chromium` where Node is available.
+3. **Sandbox blocked by policy** — add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox`. Only use this when company policy blocks the sandbox; it weakens Chromium's isolation.
 
 These map to `platform.browser.*` settings in `application.yml` (`executable-path`, `channel`, `args`, `headless`); see [Connection Studio](docs/CONNECTION_STUDIO.md#running-inside-a-company-network). When a launch fails, the session error names the likely cause and the setting to change.
 
