@@ -8,6 +8,18 @@ Providers block framing — `X-Frame-Options` and CSP `frame-ancestors` — and 
 
 ## Connect Jira
 
+### Running inside a company network
+
+Chromium comes from Playwright's own download (`install chromium`, cached under `~/.cache/ms-playwright` or `$PLAYWRIGHT_BROWSERS_PATH`) — the app never bundles a browser. Inside a company network, launch commonly fails because the download was blocked by the proxy/firewall, the headed window has no display, the Linux OS libraries are missing, or the Chromium sandbox is blocked. Work through these in order:
+
+1. Install through the proxy: set `HTTPS_PROXY` / `HTTP_PROXY` in the terminal and re-run the Playwright install, or point at a shared cache with `PLAYWRIGHT_BROWSERS_PATH`.
+2. Point at the company's installed Chrome/Chromium instead: `BROWSER_EXECUTABLE_PATH=<full path to chrome>` or `BROWSER_CHANNEL=chrome`.
+3. If there is no display for the headed sign-in window, run where a desktop exists, or force headless with `BROWSER_HEADLESS=true` (interactive sign-in then has no visible window).
+4. On Linux, install the OS libraries with `npx playwright install --with-deps chromium`.
+5. If the sandbox is blocked, add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox` — only when policy blocks the sandbox.
+
+These are `platform.browser.*` settings (`executable-path`, `channel`, `args`, `headless` in `application.yml`). When a launch fails, the session error names the likely cause and the setting to change.
+
 - **Jira Cloud — OAuth 2.0 (3LO):** register an OAuth app at https://developer.atlassian.com/console/myapps with callback `http://localhost:8080/api/oauth/callback` and scopes `read:jira-work write:jira-work read:jira-user` plus `offline_access`. Then **Connection Studio → Add app → Jira Cloud → OAuth 2.0 (3LO)**, enter the client id/secret, **Connect**, sign in, and select a Jira site. API traffic routes through `api.atlassian.com/ex/jira/{cloudId}/rest/api/3`.
 - **Jira Cloud — email + API token:** create a token at https://id.atlassian.com/manage-profile/security/api-tokens and use the **email + API token** method; requests go to `{site}/rest/api/3`.
 - **Jira Data Center:** choose **Jira Data Center** with a PAT; requests go to `{site}/rest/api/2`.

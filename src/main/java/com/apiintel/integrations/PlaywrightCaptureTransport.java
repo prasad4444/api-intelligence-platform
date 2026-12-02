@@ -1,5 +1,6 @@
 package com.apiintel.integrations;
 
+import com.apiintel.config.BrowserLaunchSettings;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.*;
@@ -10,10 +11,29 @@ import java.util.function.Consumer;
  * Playwright-backed capture transport. Chromium must be installed explicitly
  * ({@code mvn exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"}).
  * Interactive mode is for local Windows installs where the user completes SSO/MFA in a headed browser.
+ *
+ * <p>Which Chromium binary is launched is configurable via
+ * {@link BrowserLaunchSettings} ({@code platform.browser.*}): an installed
+ * Chrome/Chromium ({@code executable-path} / {@code channel}), extra launch
+ * args ({@code args}, e.g. {@code --no-sandbox}), and a headless override.
+ * Inside a company network the Playwright download, the headed window, or
+ * the sandbox can be blocked — see README "Chromium inside a company
+ * network". A launch failure names the likely cause and the setting to
+ * change instead of surfacing the raw Playwright error alone.
  */
 public class PlaywrightCaptureTransport implements DiscoveryService.CaptureTransport {
 
   private final ObjectMapper json = new ObjectMapper();
+  private final BrowserLaunchSettings settings;
+
+  /** Used by the {@code DiscoveryService} field default and by tests. */
+  public PlaywrightCaptureTransport() {
+    this(BrowserLaunchSettings.fromEnvironment());
+  }
+
+  public PlaywrightCaptureTransport(BrowserLaunchSettings settings) {
+    this.settings = settings == null ? BrowserLaunchSettings.fromEnvironment() : settings;
+  }
 
   @Override
   public DiscoveryService.CaptureResult capture(
@@ -30,9 +50,15 @@ public class PlaywrightCaptureTransport implements DiscoveryService.CaptureTrans
       );
     }
     try (var playwright = com.microsoft.playwright.Playwright.create()) {
-      var browser = playwright.chromium().launch(
-        new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(!interactive)
-      );
+      com.microsoft.playwright.Browser browser;
+      try {
+        var options = new com.microsoft.playwright.BrowserType.LaunchOptions()
+          .setHeadless(settings.effectiveHeadless(!interactive));
+        settings.applyTo(options);
+        browser = playwright.chromium().launch(options);
+      } catch (RuntimeException e) {
+        throw new IllegalStateException(BrowserLaunchSettings.launchFailureHint(e, settings), e);
+      }
       try {
         var context = browser.newContext(
           new com.microsoft.playwright.Browser.NewContextOptions().setIgnoreHTTPSErrors(false)
