@@ -17,3 +17,17 @@ describe("complete file comparison",()=>{
  it("compares metadata, schemas and response objects beyond versions",()=>{const changes=documentChanges({info:{version:"1"},paths:{},components:{schemas:{Old:{}}}},{info:{version:"2"},paths:{},components:{schemas:{New:{}}}});expect(changes.map(c=>c.path)).toEqual(["/info/version","/components/schemas/Old","/components/schemas/New"]);});
  it("uses the current version and opens a colored side-by-side popup for pasted previous content",()=>{render(<ContractCompare source={"openapi: 3.0.3\ninfo:\n  version: '2.0'\npaths: {}\n"} document={doc} contracts={[]}/>);expect(screen.getByText("v2.0")).toBeInTheDocument();fireEvent.click(screen.getByRole("tab",{name:"Paste previous file"}));fireEvent.change(screen.getByLabelText("Previous contract source"),{target:{value:"openapi: 3.0.3\ninfo:\n  version: '1.0'\npaths: {}\n"}});fireEvent.click(screen.getByText("Compare complete files"));expect(screen.getByRole("dialog",{name:"Contract comparison"})).toBeInTheDocument();expect(screen.getByText("Previous · v1.0")).toBeInTheDocument();expect(document.querySelectorAll('.cc-line.changed').length).toBeGreaterThan(0);fireEvent.click(screen.getByText("What's new"));expect(screen.getByText("/info/version")).toBeInTheDocument();fireEvent.keyDown(window,{key:"Escape"});expect(screen.queryByRole("dialog")).not.toBeInTheDocument();});
 });
+describe("rich response descriptions",()=>{
+ it("renders an HTML table from a response description and strips scripts",()=>{
+  const rich={...doc,paths:{"/orders":{post:{...doc.paths["/orders"].post,responses:{"400":{description:'<table><tr><td>Type</td><td>Code</td><td>Details</td></tr><tr><td>error</td><td>invalidRequest</td><td>Missing or invalid Parameters</td></tr></table><script>alert(1)</script>'}}}}}};
+  render(<EndpointBrowser document={rich} onUseUrl={vi.fn()}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Inspect POST /orders"}));
+  fireEvent.click(screen.getByRole("tab",{name:/^Responses/}));
+  fireEvent.click(screen.getByRole("button",{name:/^400/}));
+  expect(document.querySelector(".ep-description table")).not.toBeNull();
+  expect(screen.getByText("invalidRequest")).toBeInTheDocument();
+  expect(screen.getByText("Missing or invalid Parameters")).toBeInTheDocument();
+  expect(document.querySelector("script")).toBeNull();
+  expect(document.querySelector(".ep-response-definition")?.textContent).not.toContain("<table>");
+ });
+});
