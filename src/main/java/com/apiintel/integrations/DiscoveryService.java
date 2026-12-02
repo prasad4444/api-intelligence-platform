@@ -1,5 +1,6 @@
 package com.apiintel.integrations;
 
+import com.apiintel.security.CaptureSanitizer;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -72,7 +73,12 @@ public class DiscoveryService {
       int count = 0;
       for (ObjectNode capture : result.captures()) {
         if (count++ >= MAX_CAPTURES) break;
-        captures.add(redactCapture(capture));
+        // Persistence boundary (D2): the raw body/cookie are encrypted into
+        // the vault at capture time and the session row keeps only vault
+        // references plus a scrubbed preview — never raw secrets.
+        captures.add(CaptureSanitizer.storeCapture(
+          capture, vault,
+          connection.path("ownerId").asText(), connectionId));
       }
       if (result.sessionState() != null && !result.sessionState().isBlank()) {
         vault.putScoped(
@@ -132,7 +138,15 @@ public class DiscoveryService {
       record.put("connectionRevision", connection.path("revision").asInt());
       record.put("discoverySessionId", sessionId);
       record.put("idempotent", Set.of("GET", "HEAD", "OPTIONS").contains(record.path("method").asText()));
-      if (capture.hasNonNull("sensitiveBody")) {
+      // Captures stored by storeCapture() already carry vault references
+      // (bodyRef/cookieRef) — copy them onto the saved record so replay can
+      // address the exact body/cookies for this capture (D3 direction).
+      // Pre-fix session rows still carry sensitiveBody/cookieHeader: vault
+      // them here exactly as before, for backward compatibility.
+      if (capture.hasNonNull("bodyRef")) {
+        record.put("bodyRef", capture.path("bodyRef").asText());
+        record.put("bodyStored", true);
+      } else if (capture.hasNonNull("sensitiveBody")) {
         vault.putScoped(
           connection.path("ownerId").asText(),
           connection.path("id").asText(),
@@ -140,9 +154,11 @@ public class DiscoveryService {
           capture.path("sensitiveBody").asText()
         );
         record.put("bodyStored", true);
-        record.remove("sensitiveBody");
       }
-      if (capture.hasNonNull("cookieHeader")) {
+      if (capture.hasNonNull("cookieRef")) {
+        record.put("cookieRef", capture.path("cookieRef").asText());
+        record.put("hasCookies", true);
+      } else if (capture.hasNonNull("cookieHeader")) {
         vault.putScoped(
           connection.path("ownerId").asText(),
           connection.path("id").asText(),
@@ -150,8 +166,10 @@ public class DiscoveryService {
           capture.path("cookieHeader").asText()
         );
         record.put("hasCookies", true);
-        record.remove("cookieHeader");
       }
+      // Defence in depth: the saved record never carries raw secret fields,
+      // even when the session row predates sanitization.
+      record = CaptureSanitizer.redactStoredRecord(record);
       saved.add(store.save("captured-requests", record, username));
     }
     var result = store.parse("{}");
@@ -162,11 +180,7 @@ public class DiscoveryService {
   public List<ObjectNode> listSaved(String username) {
     return store.list("captured-requests").stream()
       .filter(r -> username.equals(r.path("owner").asText()))
-      .map(r -> {
-        var view = r.deepCopy();
-        view.remove(List.of("sensitiveBody", "cookieHeader", "setCookie"));
-        return view;
-      })
+      .map(CaptureSanitizer::redactStoredRecord)
       .toList();
   }
 
@@ -175,7 +189,34 @@ public class DiscoveryService {
     if (!username.equals(record.path("owner").asText())) {
       throw new org.springframework.security.access.AccessDeniedException("Captured request belongs to another user");
     }
-    return record;
+    // D18: never return raw secrets to the UI. Pre-fix rows that still hold
+    // sensitiveBody/cookieHeader are healed on read — vault the values under
+    // the usual capture-* names, store only the references, then return the
+    // redacted view. A vault failure must not fail the read: the redacted
+    // view is returned either way.
+    if (record.hasNonNull("sensitiveBody") || record.hasNonNull("cookieHeader")) {
+      try {
+        String ownerId = record.path("ownerId").asText();
+        String connectionId = record.path("connectionId").asText();
+        if (record.hasNonNull("sensitiveBody") && !record.hasNonNull("bodyRef")) {
+          String ref = "capture-body-" + UUID.randomUUID();
+          vault.putScoped(ownerId, connectionId, ref, record.path("sensitiveBody").asText());
+          record.put("bodyRef", ref);
+          record.put("bodyStored", true);
+        }
+        if (record.hasNonNull("cookieHeader") && !record.hasNonNull("cookieRef")) {
+          String ref = "capture-cookie-" + UUID.randomUUID();
+          vault.putScoped(ownerId, connectionId, ref, record.path("cookieHeader").asText());
+          record.put("cookieRef", ref);
+          record.put("hasCookies", true);
+        }
+        record.remove(List.of("sensitiveBody", "cookieHeader", "setCookie"));
+        store.save("captured-requests", record, username);
+      } catch (RuntimeException ignored) {
+        // Fall through to the redacted view below.
+      }
+    }
+    return CaptureSanitizer.redactStoredRecord(record);
   }
 
   URI approveNavigation(String url, ObjectNode connection) {
@@ -189,35 +230,6 @@ public class DiscoveryService {
     if (!approved.allows(uri.getHost())) {
       throw new IllegalArgumentException("Blocked discovery destination: " + uri.getHost());
     }
-  }
-
-  private ObjectNode redactCapture(ObjectNode capture) {
-    var view = capture.deepCopy();
-    if (view.has("headers") && view.path("headers").isObject()) {
-      var headers = (ObjectNode) view.path("headers");
-      for (String name : List.of("authorization", "cookie", "set-cookie", "x-api-key")) {
-        Iterator<String> names = headers.fieldNames();
-        while (names.hasNext()) {
-          String field = names.next();
-          if (field.equalsIgnoreCase(name)) headers.put(field, "REDACTED");
-        }
-      }
-    }
-    String body = view.path("body").asText("");
-    if (body.length() > 4000) {
-      view.put("bodyPreview", body.substring(0, 4000) + "…");
-      view.put("sensitiveBody", body);
-      view.put("truncated", true);
-      view.remove("body");
-    } else if (!body.isBlank()) {
-      view.put("bodyPreview", body);
-      view.put("sensitiveBody", body);
-      view.remove("body");
-    }
-    if (view.hasNonNull("cookieHeader")) {
-      view.put("cookiePreview", "REDACTED");
-    }
-    return view;
   }
 
   public record CaptureResult(List<ObjectNode> captures, String sessionState, boolean browserUsed) {}
