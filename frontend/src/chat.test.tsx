@@ -75,7 +75,7 @@ describe("ChatPanel", () => {
     const select = screen.getByLabelText("Chat provider") as HTMLSelectElement;
     expect(select.querySelector("optgroup[label='devin']")).toBeTruthy();
     expect(screen.getByText("Streaming")).toBeInTheDocument();
-    expect(screen.getByText("CONNECTED")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
   });
 
   it("shows the transfer modal when preview returns historyTransfer and sends transferHistory on confirm", async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, FileText, Info, Loader2 } from "lucide-react";
 import { Badge, Field, Panel } from "./components";
 import { listOperations, object } from "./endpoint-model";
 import { post, pretty, type Row } from "./api";
@@ -13,6 +14,21 @@ const kinds = [
 
 export function supportsChat(connection: Row) {
   return connection.aiChatEnabled || ["openai", "azure", "anthropic", "ollama"].includes(connection.provider);
+}
+
+/** Draft status must be unmistakable at a glance — never a neutral badge. */
+function draftTone(status: string): string {
+  if (status === "ACCEPTED") return "green";
+  if (status === "DRAFT") return "amber";
+  if (status === "REJECTED") return "red";
+  return "neutral";
+}
+
+function draftHint(status: string): string {
+  if (status === "DRAFT") return "Draft — not yet applied. Review the artifact below, edit if needed, then apply it.";
+  if (status === "ACCEPTED") return "Accepted and saved. This draft can no longer be edited.";
+  if (status === "REJECTED") return "Rejected. Generate a fresh draft to try again.";
+  return "";
 }
 
 export default function AiDraftReview({ data, spec, reload, setPage }: PageProps) {
@@ -109,6 +125,7 @@ export default function AiDraftReview({ data, spec, reload, setPage }: PageProps
     } catch (e) {setError(String(e));}
     finally {setBusy(false);}
   }
+  const canGenerate = !!spec && !!connector && consent === key && !!instruction.trim() && !busy;
   return <Panel title="AI artifact review" action={<Badge tone="purple">REVIEW BEFORE APPLYING</Badge>}>
     <div className="two-cols compact">
       <Field label="Artifact"><select value={kind} onChange={e => {setKind(e.target.value);setOperation("");}}>
@@ -127,13 +144,15 @@ export default function AiDraftReview({ data, spec, reload, setPage }: PageProps
     <div className="ai-context-card">
       <strong>{spec?.name || "Choose an API in the top bar"} {spec && "· revision " + spec.revision}</strong>
       <span>{operation ? operation + " and shared components" : "Entire saved contract"} → {connector?.baseUrl || "select destination"}</span>
+      <span className="ai-consent-what">What gets sent: the saved contract {spec ? "(revision " + spec.revision + ")" : ""}{operation ? ", operation " + operation : ""}, and your instruction above — only after you confirm below. Nothing is applied until you review and accept the draft.</span>
       <label><input type="checkbox" disabled={!spec || !connector || busy} checked={consent === key} onChange={e => setConsent(e.target.checked ? key : "")} />
         Confirm sending this saved context to this provider
       </label>
+      {(!spec || !connector) && <span className="muted">Select an API in the top bar and an enabled AI connector above to continue.</span>}
     </div>
     <div className="toolbar">
-      <button className="primary" disabled={busy || !spec || !connector || consent !== key || !instruction.trim()} onClick={() => void generate()}>
-        {busy ? "Working…" : "Generate review draft"}
+      <button className="primary" disabled={!canGenerate} onClick={() => void generate()}>
+        {busy ? <><Loader2 size={15} className="spin" /> Generating draft…</> : "Generate review draft"}
       </button>
       <button onClick={() => setPage("Integration Hub")}>Manage providers</button>
       <button onClick={() => setPage("Test Library")}>Generate test drafts</button>
@@ -145,15 +164,22 @@ export default function AiDraftReview({ data, spec, reload, setPage }: PageProps
         {drafts.map(item => <option value={item.id} key={item.id}>{item.specName} · {item.kind} · {item.status}</option>)}
       </select>}
     </div>
-    {error && <p role="alert" className="error">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {drafts.length > 0 && <small className="muted">{drafts.length} saved draft{drafts.length === 1 ? "" : "s"}</small>}
+    {error && <p role="alert" className="error"><AlertTriangle size={14} /> {error}</p>}
+    {notice && <p role="status" className="notice"><CheckCircle2 size={15} /> {notice}</p>}
+    {!draft && <div className="empty">
+      <FileText size={24} />
+      <p>No draft yet.</p>
+      <small className="muted">Choose an artifact and provider, confirm the context above, then generate a review draft.{drafts.length > 0 ? " Or open a saved draft from the list above." : ""}</small>
+    </div>}
     {draft && <div className="ai-review-detail">
-      <h3>{kinds.find(([value]) => value === draft.kind)?.[1]} <Badge>{draft.status}</Badge></h3>
+      <h3>{kinds.find(([value]) => value === draft.kind)?.[1]} <Badge tone={draftTone(String(draft.status))}>{draft.status}</Badge></h3>
       <p className="muted">{draft.specName} · revision {draft.specRevision} · {draft.provider}</p>
-      {stale && draft.status === "DRAFT" && <p className="error">Select the original API revision or generate a fresh draft.</p>}
+      <p className="muted">{draftHint(String(draft.status))}</p>
+      {stale && draft.status === "DRAFT" && <p className="error" role="alert"><AlertTriangle size={14} /> <strong>This draft is stale.</strong> Select the original API revision or generate a fresh draft.</p>}
       <Field label="Editable artifact JSON"><textarea className="code tall" value={text} readOnly={draft.status !== "DRAFT"} onChange={e => setText(e.target.value)} /></Field>
       {draft.kind === "contract" && !stale && spec?.document && artifact.paths && <ContractCompare source={text} document={artifact} contracts={[spec]} currentId={spec.id} />}
-      {diagramError && <p className="error">{diagramError}</p>}
+      {diagramError && <p className="error" role="alert"><AlertTriangle size={14} /> {diagramError}</p>}
       {diagramSvg && <div className="diagram" aria-label="AI diagram preview" dangerouslySetInnerHTML={{__html: diagramSvg}} />}
       {draft.kind === "story" && artifact.summary && <div className="ai-context-card"><strong>{String(artifact.summary)}</strong>
         <p>{String(artifact.description || "")}</p>
@@ -170,7 +196,14 @@ export default function AiDraftReview({ data, spec, reload, setPage }: PageProps
           <input aria-label="Jira project key" placeholder="Project key" value={jiraProject} onChange={e => setJiraProject(e.target.value)} />
           <button disabled={busy || !jiraConnector || !jiraProject.trim()} onClick={() => void proposeStory()}>Propose Jira issue</button>
         </div>)}
-      <button className="primary" disabled={busy || !!stale || draft.status !== "DRAFT" || !Object.keys(artifact).length} onClick={() => void accept()}>Apply reviewed draft</button>
+      <div className="toolbar">
+        <button className="primary" disabled={busy || !!stale || draft.status !== "DRAFT" || !Object.keys(artifact).length} onClick={() => void accept()}>
+          {busy ? <><Loader2 size={15} className="spin" /> Applying…</> : "Apply reviewed draft"}
+        </button>
+        {stale && draft.status === "DRAFT" && <small className="muted">Disabled — this draft was generated against an older revision.</small>}
+        {!stale && draft.status !== "DRAFT" && <small className="muted">Only drafts can be applied.</small>}
+      </div>
+      <div className="info-box"><Info size={15} /><span>Applying writes the reviewed artifact into the platform. Check the diff above before accepting.</span></div>
     </div>}
   </Panel>;
 }
