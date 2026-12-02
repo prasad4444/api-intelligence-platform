@@ -40,6 +40,46 @@ CLI equivalent — drives the same studio recorder path:
 mvn -q exec:java "-Dexec.mainClass=com.apiintel.integrations.DiscoveryCommand" "-Dexec.args=https://host --interactive --user alice --connection <id>"
 ```
 
+## Capture sanitization (no secrets in SQLite, the UI, or logs)
+
+Recordings never persist a live secret. One shared sanitizer
+(`com.apiintel.security.CaptureSanitizer`, rules reused from `HarImport`)
+runs on every capture path — the studio browser, headless discovery, HAR
+import, and inference — so a secret cannot leak through one path while
+another path scrubs it. See `docs/NETWORK_INTELLIGENCE.md` for the full
+contract; the short version:
+
+- **At capture time** the raw request body and cookie header are
+  encrypted into the vault (`capture-body-<uuid>` /
+  `capture-cookie-<uuid>`, owner- + connection-scoped). The
+  `discovery-sessions` row keeps only the vault reference plus a
+  scrubbed preview. `sensitiveBody` and `cookieHeader` are never stored.
+  The vaulted body is the faithful original, so replay keeps working.
+- **Headers:** `Authorization`, `Cookie`, `Set-Cookie`, API-key/token
+  headers and `sec-*`/`proxy-*` are dropped. CSRF header *names* are
+  kept (inference needs them to detect browser-backed replay); only
+  their values are replaced with `REDACTED`.
+- **URLs, bodies, previews:** query strings carrying tokens are
+  redacted (`access_token=REDACTED`); JSON and form-encoded bodies lose
+  secret-named fields and secret-looking values; response previews are
+  scrubbed the same way. HAR import reports the extra removals under
+  `removed.queryParams` and `removed.responseFields`.
+- **Inferred templates** are scrubbed before they are stored or
+  returned, and `validate()` rejects any config that still contains
+  credential material **before** saving anything — previously the only
+  guard ran after save and only matched exact credential field names.
+  Credentials belong in the connection credential / vault session, not
+  the template. What was removed is listed under
+  `sanitized.removedFields` in the inference result so the review step
+  shows it.
+- **Reads** (`getSaved`, `listSaved`, studio session reads) return
+  redacted views; `getSaved` additionally heals pre-fix rows on read by
+  moving any surviving `sensitiveBody`/`cookieHeader` into the vault.
+  The standalone `DiscoveryCommand` CLI prints sanitized captures only.
+- **Known limit:** query-token authentication is not replayed — the
+  token is scrubbed from the stored URL and replay re-derives auth from
+  the vault credential/session.
+
 ## Capability matrix
 
 | Provider | Connection method | Chat / task operations | Session persistence | Refresh | External prerequisite |
@@ -71,6 +111,7 @@ Fixture-verified by automated tests:
 
 - `UnifiedJourneyE2ETest` — file-backed SQLite, real Flyway, two-context restart, full journey (provisioning, pairing via fake browser launcher, chat SSE, replay, ownership isolation, secret redaction).
 - `UnifiedChatStudioTest` — adapters, approvals, OAuth refresh, replay, ownership.
+- `CaptureSanitizerTest` / `HarImportTest` / `CaptureRedactionTest` — capture sanitization: shared sanitizer rules, HAR query/form/preview scrubbing, and service-level proof that a capture carrying an Authorization header, a session cookie and a password field leaves no secret value in any stored row while the originals stay recoverable from the vault under their references; `validate()` rejects a secret template before saving.
 - `MigrationV4Test` — V1–V3 data survives the V4 migration on file-backed SQLite.
 - Vitest — 68 frontend tests (SSE parser, chat streaming/stop, transfer modal, provider chips, studio tabs/timeline, Jira picker paging).
 - Playwright e2e — 15 tests against the built JAR.
