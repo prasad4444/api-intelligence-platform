@@ -1,5 +1,6 @@
 package com.apiintel.integrations;
 
+import com.apiintel.policy.PolicyService;
 import com.apiintel.security.CaptureSanitizer;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
@@ -26,6 +27,18 @@ public class DiscoveryService {
   private final Map<String, AtomicBoolean> cancelled = new ConcurrentHashMap<>();
   private CaptureTransport transport = new PlaywrightCaptureTransport();
 
+  /**
+   * Policy modes (§55). Optional injection following the transport pattern
+   * above: when Spring does not supply one, the permissive default means
+   * no modes are active and behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
   public DiscoveryService(
     RecordStore store,
     Vault vault,
@@ -43,6 +56,9 @@ public class DiscoveryService {
   }
 
   public ObjectNode start(ObjectNode input, String username) {
+    // Policy mode (§55): discovery recording is browser automation — refuse
+    // before any session is created or browser launched.
+    policies.requireBrowserAutomationAllowed();
     String connectionId = input.path("connectionId").asText();
     var connection = connections.getOwned(connectionId, username);
     String targetUrl = input.path("url").asText().trim();

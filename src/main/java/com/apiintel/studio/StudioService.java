@@ -4,6 +4,7 @@ import com.apiintel.activity.ActivityLog;
 import com.apiintel.integrations.ApprovedHosts;
 import com.apiintel.integrations.ConnectionService;
 import com.apiintel.integrations.IntegrationService;
+import com.apiintel.policy.PolicyService;
 import com.apiintel.security.CaptureSanitizer;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
@@ -53,6 +54,18 @@ public class StudioService {
   private final Map<String, Sinks.Many<ObjectNode>> buses = new ConcurrentHashMap<>();
   private BrowserLauncher launcher;
 
+  /**
+   * Policy modes (§55). Optional injection following the launcher pattern
+   * below: when Spring does not supply one, the permissive default means
+   * no modes are active and behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
   public StudioService(RecordStore store, Vault vault, ConnectionService connections,
       IntegrationService integrations, ApprovedHosts approved, ActivityLog activity,
       @org.springframework.beans.factory.annotation.Value("${platform.browser-profiles:./data/browser-profiles}") String profileRoot,
@@ -72,6 +85,8 @@ public class StudioService {
   }
 
   public ObjectNode start(ObjectNode input, String username) {
+    // Policy mode (§55): refuse before any session is created or browser launched.
+    policies.requireBrowserAutomationAllowed();
     var connection = connections.getOwned(input.path("connectionId").asText(), username);
     String url = input.path("url").asText(connection.path("baseUrl").asText()).trim();
     if (url.isBlank()) throw new IllegalArgumentException("Enter a studio URL");
