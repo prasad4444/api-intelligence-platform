@@ -1,5 +1,6 @@
 package com.apiintel.integrations;
 
+import com.apiintel.security.CaptureSanitizer;
 import com.apiintel.studio.BrowserLauncher;
 import com.apiintel.studio.PlaywrightBrowserLauncher;
 import com.apiintel.studio.RecorderScript;
@@ -97,8 +98,18 @@ public class DiscoveryCommand {
     out.put("browserUsed", true);
     out.put("captureCount", captures.size());
     out.put("actionCount", actions.size());
-    out.set("captures", json.valueToTree(captures));
-    out.set("actions", json.valueToTree(actions));
+    // D2: stdout is a log — never print raw captures. The studio path
+    // already stores sanitized captures, but the standalone CLI path
+    // collects them straight from the launcher, so sanitize here too
+    // (no vault available standalone: secret values are dropped, not kept).
+    // redactStoredRecord is idempotent, so re-sanitizing studio captures
+    // is harmless.
+    var safeCaptures = json.createArrayNode();
+    captures.forEach(c -> safeCaptures.add(CaptureSanitizer.storeCapture(c, null, null, null)));
+    out.set("captures", safeCaptures);
+    var safeActions = json.createArrayNode();
+    actions.forEach(a -> safeActions.add(CaptureSanitizer.sanitizeAction(a)));
+    out.set("actions", safeActions);
     System.out.println(json.writerWithDefaultPrettyPrinter().writeValueAsString(out));
   }
 

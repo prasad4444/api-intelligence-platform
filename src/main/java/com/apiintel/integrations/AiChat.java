@@ -1,5 +1,6 @@
 package com.apiintel.integrations;
 
+import com.apiintel.security.CaptureSanitizer;
 import com.fasterxml.jackson.core.JsonPointer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,12 +42,27 @@ public final class AiChat {
     pointer(config);
   }
 
+  // Defence in depth behind the StudioService.validate() pre-save gate:
+  // a template that somehow still carries credential material must fail
+  // here too, before a request is built. The check is broader than the
+  // old exact-name match: credential-named fields are recognised by
+  // segment (authToken, sessionId, clientSecret, ...), and any value that
+  // looks like a live secret is rejected whatever its field is called.
+  // {{...}} placeholders ({{prompt}}, {{conversationId}}, {{vault:...}})
+  // are not secrets and are always allowed.
   private static void checkTemplate(JsonNode template) {
     if (template.isObject()) template.fields().forEachRemaining(field -> {
-      if (field.getKey().matches("(?i)^(authorization|cookie|password|token|access[-_]?token|refresh[-_]?token|api[-_]?key|client[-_]?secret)$")) {
-        throw new IllegalArgumentException("Keep credentials in authentication settings, separate from the JSON body");
+      String key = field.getKey();
+      JsonNode value = field.getValue();
+      if (value.isTextual()) {
+        String text = value.asText();
+        if (!text.isBlank() && !CaptureSanitizer.isPlaceholder(text)
+            && (CaptureSanitizer.isCredentialFieldName(key)
+                || CaptureSanitizer.looksLikeSecret(text))) {
+          throw new IllegalArgumentException("Keep credentials in authentication settings, separate from the JSON body");
+        }
       }
-      checkTemplate(field.getValue());
+      checkTemplate(value);
     });
     else if (template.isArray()) template.forEach(AiChat::checkTemplate);
   }

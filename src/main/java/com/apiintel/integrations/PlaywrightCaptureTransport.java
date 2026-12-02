@@ -1,6 +1,7 @@
 package com.apiintel.integrations;
 
 import com.apiintel.config.BrowserLaunchSettings;
+import com.apiintel.security.CaptureSanitizer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.Files;
@@ -22,6 +23,14 @@ import java.util.function.Consumer;
  * the sandbox can be blocked — see README "Chromium inside a company
  * network". A launch failure names the likely cause and the setting to
  * change instead of surfacing the raw Playwright error alone.
+ *
+ * <p>Captures are sanitized at the source ({@link CaptureSanitizer}):
+ * sensitive headers are dropped (CSRF values redacted) and the URL query
+ * is scrubbed before a capture leaves the response handler. The request
+ * body and the cookie header are left untouched here on purpose —
+ * {@code DiscoveryService} vaults the faithful originals at capture time
+ * and stores only vault references, so replay keeps working while the
+ * SQLite row never holds a raw secret.
  *
  * <p>Installed Chrome is the primary path: when {@code BROWSER_EXECUTABLE_PATH}
  * or {@code BROWSER_CHANNEL} is configured, the platform launches that Chrome
@@ -110,6 +119,11 @@ public class PlaywrightCaptureTransport implements DiscoveryService.CaptureTrans
           }
           capture.put("status", response.status());
           capture.put("contentType", response.headerValue("content-type") == null ? "" : response.headerValue("content-type"));
+          // Sanitize before the capture leaves the browser callback: drop
+          // sensitive headers and scrub the URL query. Body/cookie stay raw
+          // in memory only — DiscoveryService vaults them at capture time
+          // and stores only vault references.
+          CaptureSanitizer.sanitizeCaptureInPlace(capture);
           captures.add(capture);
         });
         page.navigate(url, new com.microsoft.playwright.Page.NavigateOptions().setTimeout(60000));
