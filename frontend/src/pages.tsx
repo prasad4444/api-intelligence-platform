@@ -1,6 +1,6 @@
 import AiTools from "./AiTools";
 import { PersonalConnections, AdminUsers } from "./PersonalConnections";
-import { importAiCurl, exportAiCurl } from "./ai-curl";
+import { importAiCurl, exportAiCurl, importLiveAiCurl, type LiveAiCurlImport } from "./ai-curl";
 import UsageHistory from "./UsageHistory";
 import EndpointBrowser from "./EndpointBrowser";
 import SwaggerPreview from "./SwaggerPreview";
@@ -2182,6 +2182,46 @@ function ConnectorEditor({
     if (imported.body) setAiTemplate(imported.body);
     setConfig(previous => ({ ...previous, aiMethod: imported.method, authType: imported.authType, secretRef: imported.secretRef }));
   }
+  const [curlInput, setCurlInput] = useState("");
+  const [curlImport, setCurlImport] = useState<LiveAiCurlImport | null>(null);
+  const [pendingHeaderSecrets, setPendingHeaderSecrets] = useState<{ ref: string; value: string }[]>([]);
+  // Import a live cURL command copied from the browser's Network tab.
+  // Parsing runs in the browser; the token goes to the encrypted credential
+  // field and other sensitive headers become vault references saved with the
+  // connection. The pasted command itself is never sent anywhere.
+  function applyLiveCurl() {
+    setError("");
+    try {
+      const imported = importLiveAiCurl(curlInput);
+      setAiUrl(imported.url);
+      let currentHeaders: Record<string, string> = {};
+      try { currentHeaders = JSON.parse(aiHeaders || "{}") as Record<string, string>; } catch { currentHeaders = {}; }
+      const nextHeaders: Record<string, string> = { ...currentHeaders };
+      const removeNames = (names: string[]) => {
+        for (const name of names) {
+          for (const key of Object.keys(nextHeaders)) {
+            if (key.toLowerCase() === name.toLowerCase()) delete nextHeaders[key];
+          }
+        }
+      };
+      removeNames(curlImport?.headerNames || []);
+      removeNames(Object.keys(imported.headers));
+      for (const [name, value] of Object.entries(imported.headers)) nextHeaders[name] = value;
+      setAiHeaders(pretty(nextHeaders));
+      if (imported.body) setAiTemplate(imported.body);
+      setPendingHeaderSecrets(imported.headerSecrets);
+      if (imported.authType !== "NONE") {
+        setCredential(imported.credential);
+        setConfig(previous => ({ ...previous, aiMethod: imported.method, authType: imported.authType, secretRef: imported.secretRef || previous.secretRef || "" }));
+      } else {
+        setConfig(previous => ({ ...previous, aiMethod: imported.method }));
+      }
+      setCurlImport(imported);
+    } catch (failure) {
+      setError(String(failure));
+      setCurlImport(null);
+    }
+  }
   const [connectionTestPrompt, setConnectionTestPrompt] = useState("Reply with OK.");
   const set = (key: string, v: unknown) =>
     setConfig((c) => ({ ...c, [key]: v }));
@@ -2375,6 +2415,25 @@ function ConnectorEditor({
             }));
           }} /> Use a configurable AI request</label>
           {config.aiChatEnabled && <>
+            <Field label="Import from cURL (Network tab)">
+              <textarea className="code" rows={4} value={curlInput}
+                placeholder="curl 'https://gateway.example.com/chat' -H 'Authorization: Bearer …' --data-raw '{…}'"
+                onChange={event => setCurlInput(event.target.value)} />
+            </Field>
+            <p className="muted">In your browser, open DevTools → Network tab → right-click the AI request → Copy → Copy as cURL, then paste it here and click Import. The URL, method, headers and body are filled in automatically. The token goes into the encrypted credential field and other sensitive headers become vault references. Nothing leaves this page until you save.</p>
+            <div className="toolbar">
+              <button type="button" onClick={applyLiveCurl}>Import from cURL</button>
+              {curlInput && <button type="button" onClick={() => { setCurlInput(""); setCurlImport(null); }}>Clear</button>}
+            </div>
+            {curlImport && <div className="curl-import-summary">
+              <p><b>Imported {curlImport.method} {curlImport.url}</b></p>
+              <ul>
+                {Object.entries(curlImport.displayHeaders).map(([name, shown]) => (
+                  <li key={name}>{name}: {shown}</li>
+                ))}
+              </ul>
+              {curlImport.notes.map((note) => <p className="muted" key={note}>{note}</p>)}
+            </div>}
             <Field label="Full AI request URL"><input type="url" value={aiUrl} onChange={event => setAiUrl(event.target.value)} /></Field>
             <div className="two-cols compact">
               <Field label="AI request method"><select value={config.aiMethod || "POST"} onChange={event => set("aiMethod", event.target.value)}>
@@ -2545,6 +2604,14 @@ function ConnectorEditor({
                   );
                   setCredential("");
                 }
+                for (const secret of pendingHeaderSecrets) {
+                  await request(
+                    "/integrations/secrets/" +
+                      encodeURIComponent(secret.ref),
+                    { method: "PUT", body: pretty({ value: secret.value }) },
+                  );
+                }
+                setPendingHeaderSecrets([]);
                 await onSave(next);
                 onClose();
               } catch (e) {
@@ -2561,3 +2628,4 @@ function ConnectorEditor({
     </div>
   );
 }
+

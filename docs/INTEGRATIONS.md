@@ -48,6 +48,8 @@ Existing Cloud connections configured with Basic and an encrypted `email:api_tok
 
 In Integration Hub, create or edit a connector for Friday, Stylus, Copilot or another provider and enable **Use a configurable AI request**. Paste the full HTTPS API URL. Choose `AUTHORIZATION` and paste the complete header **value**, for example `Bearer <token>`, into the credential field. The value is stored in the encrypted vault.
 
+Instead of typing the URL, method and headers by hand, use **Import from cURL (Network tab)**: in your browser, open DevTools → Network tab → right-click the AI request → Copy → Copy as cURL, then paste the command and click **Import**. The page fills in the URL, method, additional headers and JSON template automatically. The Authorization token goes into the encrypted credential field (shown masked as `Bearer ••••`); other sensitive headers become `{{vault:…}}` references whose values are saved to the vault when you save the connection. Cookies and browser-only headers (User-Agent, Accept-Encoding, Sec-Fetch-*, and similar) are not imported, because cookies are session-bound and the platform does not forward them. If the captured body is a JSON object, it becomes the template — replace the message text with `{{prompt}}` before saving. The pasted command is parsed in the browser only; it is never sent to the server or executed as shell.
+
 Copy the request's JSON payload shape into the template. Replace the message text with `{{prompt}}` and remove any credentials from the URL and payload. For example:
 
 ```json
@@ -111,3 +113,4 @@ AI Copilot displays Microsoft Copilot, Devin, GitHub Copilot, and Stylus tabs by
 - Stylus accepts direct HTTP setup or redacted cURL templates. For example, use `-H 'Authorization: Bearer {{vault:stylus-token}}'`. Import parses the HTTP settings and never runs Bash. Export produces vault placeholders. File arguments, shell substitutions, and literal authorization values are rejected.
 
 Keep `INTEGRATION_HOSTS` and, where applicable, `INTEGRATION_PRIVATE_HOSTS` configured for your approved destination. Request IDs connect connection tests and execution errors to the backend console and Admin usage history. The feature works with the embedded SQLite default and the explicit H2 configuration.
+
