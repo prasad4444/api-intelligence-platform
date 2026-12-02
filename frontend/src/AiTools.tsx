@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Bot, CheckCircle2, Circle, PlugZap, Send } from "lucide-react";
+import {
+  AlertTriangle, Bot, CheckCircle2, Circle, Info, Loader2,
+  MessageSquare, PlugZap, Send, Settings2, XCircle,
+} from "lucide-react";
 import { post, request, pretty, type Row } from "./api";
-import { Badge, Field, Panel } from "./components";
+import { Badge, Field, Panel, Skeleton } from "./components";
 import { listOperations } from "./endpoint-model";
 import { supportsChat } from "./AiDraftReview";
 import { PersonalConnections } from "./PersonalConnections";
-import { ChatPanel } from "./Chat";
+import { ChatPanel, chatProviderStatus } from "./Chat";
 import type { PageProps } from "./App";
 
 const providers = [
@@ -15,7 +18,20 @@ const providers = [
   ["stylus", "Stylus"],
 ] as const;
 
-export default function AiTools({ data, spec, roles, renderEditor, reload }: Pick<PageProps, "data" | "spec" | "roles" | "reload"> & {
+/** Badge tone for a provider connection state — §16 labels via the shared
+ *  chat status helper, so Chat and AI Tools can never disagree. */
+function connectionStateTone(state: string): string {
+  if (state === "Connected") return chatProviderStatus("CONNECTED").tone;
+  if (state === "Error") return chatProviderStatus("ERROR").tone;
+  if (state === "Configured, untested") return "amber";
+  return "neutral";
+}
+
+export default function AiTools({ data, spec, roles, renderEditor, reload, setPage }: Pick<PageProps, "data" | "spec" | "roles" | "reload"> & {
+  // Optional until the pages chunk passes setPage through (pages.tsx renders
+  // AiTools without it today); PersonalConnections degrades to counts-only
+  // when it is absent, so nothing breaks either way.
+  setPage?: PageProps["setPage"];
   renderEditor: (connection: Row, onClose: () => void, onSaved: (saved: Row) => void) => ReactNode;
 }) {
   const [mode, setMode] = useState<"chat" | "configure">("configure");
@@ -41,16 +57,19 @@ export default function AiTools({ data, spec, roles, renderEditor, reload }: Pic
     authType: "AUTHORIZATION", secretRef: "", allowedRoles: ["ADMIN"], aiChatEnabled: true, aiRequiresApproval: tab.id === "devin",
     aiMethod: "POST", aiHeaders: {}, aiResponseFormat: "json",
   });
+  /** True when this provider has at least one live connection — shown on its tab. */
+  const hasLiveConnection = (providerId: string) =>
+    all.some(item => item.provider === providerId && item.state === "CONNECTED");
   return <section className="ai-tools" aria-label="AI Tools">
     <div className="ai-provider-tabs" role="tablist" aria-label="AI workspace">
-      <button type="button" role="tab" aria-selected={mode === "chat"} onClick={() => setMode("chat")}>Chat</button>
-      <button type="button" role="tab" aria-selected={mode === "configure"} onClick={() => setMode("configure")}>Configure & test</button>
+      <button type="button" role="tab" aria-selected={mode === "chat"} onClick={() => setMode("chat")}><MessageSquare size={16} /> Chat</button>
+      <button type="button" role="tab" aria-selected={mode === "configure"} onClick={() => setMode("configure")}><Settings2 size={16} /> Configure &amp; test</button>
     </div>
     {mode === "chat" ? <>
-      <PersonalConnections connections={personal} providerFilter={tab.id} onChange={() => void reload?.(["connections"])} />
+      <PersonalConnections connections={personal} providerFilter={tab.id} onChange={() => void reload?.(["connections"])} setPage={setPage} />
       <ChatPanel spec={spec} />
     </> : <>
-    <PersonalConnections connections={personal} providerFilter={tab.id} onChange={() => void reload?.(["connections"])} />
+    <PersonalConnections connections={personal} providerFilter={tab.id} onChange={() => void reload?.(["connections"])} setPage={setPage} />
     <Panel title="AI Tools" action={<Badge tone="purple">COMPANY + PERSONAL</Badge>}>
       <div className="ai-provider-tabs" role="tablist" aria-label="AI providers"
         onKeyDown={event => {
@@ -65,7 +84,10 @@ export default function AiTools({ data, spec, roles, renderEditor, reload }: Pic
         }}>
         {tabs.map(item => <button type="button" role="tab" key={item.id} id={"ai-provider-" + item.id}
           tabIndex={item.id === tab.id ? 0 : -1} aria-controls="ai-provider-panel" aria-selected={item.id === tab.id}
-          onClick={() => setActive(item.id)}><Bot size={16} />{item.name}</button>)}
+          onClick={() => setActive(item.id)}>
+          <Bot size={16} />{item.name}
+          {hasLiveConnection(item.id) && <Badge tone="green">Connected</Badge>}
+        </button>)}
       </div>
       <div role="tabpanel" id="ai-provider-panel" aria-labelledby={"ai-provider-" + tab.id} className="ai-provider-panel">
         <div className="toolbar ai-provider-actions">
@@ -76,10 +98,11 @@ export default function AiTools({ data, spec, roles, renderEditor, reload }: Pic
           {canEdit && connection && <button onClick={() => setEditor(supportsChat(connection) ? { ...connection, aiChatEnabled: true } : {
             ...connection, baseUrl: "", chatPath: "", aiChatEnabled: true, aiRequiresApproval: tab.id === "devin",
           })}><PlugZap size={15} /> Configure</button>}
-          {canEdit && <button onClick={newConnection}>{connection ? "Add another connection" : "Configure " + tab.name}</button>}
+          {canEdit && connection && <button onClick={newConnection}>Add another connection</button>}
         </div>
         <ProviderWorkspace key={tab.id + ":" + connection?.id + ":" + connection?.revision}
-          connection={connection} spec={spec} runs={data.runs || []} label={tab.name} />
+          connection={connection} spec={spec} runs={data.runs || []} label={tab.name}
+          canEdit={!!canEdit} onConfigure={newConnection} />
       </div>
     </Panel>
     {editor && renderEditor(editor, () => setEditor(undefined), saved => {
@@ -89,8 +112,12 @@ export default function AiTools({ data, spec, roles, renderEditor, reload }: Pic
   </section>;
 }
 
-function ProviderWorkspace({ connection, spec, runs, label }: {connection?: Row; spec?: Row; runs: Row[]; label: string}) {
+function ProviderWorkspace({ connection, spec, runs, label, canEdit, onConfigure }: {
+  connection?: Row; spec?: Row; runs: Row[]; label: string;
+  canEdit?: boolean; onConfigure?: () => void;
+}) {
   const [status, setStatus] = useState<Row>();
+  const [statusLoading, setStatusLoading] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [scope, setScope] = useState("none");
   const [operation, setOperation] = useState("");
@@ -117,8 +144,10 @@ function ProviderWorkspace({ connection, spec, runs, label }: {connection?: Row;
   useEffect(() => {
     if (!enabled) return;
     let current = true;
+    setStatusLoading(true);
     request(path + "/status").then(value => { if (current) setStatus(value); })
-      .catch(failure => { if (current) setError(String(failure)); });
+      .catch(failure => { if (current) setError(String(failure)); })
+      .finally(() => { if (current) setStatusLoading(false); });
     return () => { current = false; };
   }, [enabled, path]);
 
@@ -145,24 +174,41 @@ function ProviderWorkspace({ connection, spec, runs, label }: {connection?: Row;
   }
 
   return <>
-    <div className="ai-connection-status">
-      {state === "Connected" ? <CheckCircle2 size={17} /> : <Circle size={15} />}
-      <strong>{state}</strong>
-      {connection?.baseUrl && <code>{connection.baseUrl}</code>}
-      {status?.testedAt && <span>Last tested {new Date(status.testedAt).toLocaleString()}</span>}
+    <div className="ai-connection-status" role="status">
+      {statusLoading ? <Skeleton style={{ width: 220, height: 22 }} /> : <>
+        {state === "Connected" ? <CheckCircle2 size={17} /> : state === "Error" ? <XCircle size={17} /> : <Circle size={15} />}
+        <Badge tone={connectionStateTone(state)}>{state}</Badge>
+        {connection?.baseUrl && <code>{connection.baseUrl}</code>}
+        {status?.testedAt && <span>Last tested {new Date(status.testedAt).toLocaleString()}</span>}
+      </>}
     </div>
-    {!enabled && <p className="muted">Configure and enable the {label} endpoint your company provides.</p>}
+    {!connection && <div className="empty">
+      <Bot size={24} />
+      <p>No {label} connection yet.</p>
+      <small className="muted">Configure the {label} endpoint your company provides to test prompts here. Nothing is sent to the provider until you confirm a preview.</small>
+      {canEdit
+        ? <button className="primary" onClick={onConfigure}><PlugZap size={15} /> Configure {label}</button>
+        : <small className="muted">Ask an admin to configure this provider.</small>}
+    </div>}
+    {configured && !enabled && <div className="info-box">
+      <Info size={15} />
+      <span>This connection is disabled. Enable it in its configuration before testing or sending prompts.</span>
+      {canEdit && <button onClick={onConfigure}><PlugZap size={15} /> Configure</button>}
+    </div>}
     {enabled && <>
       <div className="toolbar">
         {!connection?.aiProbePath && !readOnly && !needsProbe && <label>
           <input type="checkbox" checked={confirmTest} onChange={event => setConfirmTest(event.target.checked)} /> Send a synthetic test prompt
         </label>}
         <button disabled={!!busy || !!needsProbe || (!connection?.aiProbePath && !readOnly && !confirmTest)} onClick={() => void perform("test")}>
-          {busy === "test" ? "Testing…" : "Test connection"}
+          {busy === "test" ? <><Loader2 size={15} className="spin" /> Testing…</> : "Test connection"}
         </button>
       </div>
-      {needsProbe && <p className="muted">Set a read-only test path to check this task connection.</p>}
-      {status?.message && <p className={status.state === "ERROR" ? "error" : "muted"}>{status.message}
+      {needsProbe && <div className="info-box">
+        <Info size={15} />
+        <span>Set a read-only test path to check this task connection.</span>
+      </div>}
+      {status?.message && <p className={status.state === "ERROR" ? "error" : "muted"} role={status.state === "ERROR" ? "alert" : undefined}>{status.message}
         {status.requestId && status.requestId !== "-" && <> · Request ID <code>{status.requestId}</code></>}
       </p>}
       <div className="ai-context-card">
@@ -181,24 +227,33 @@ function ProviderWorkspace({ connection, spec, runs, label }: {connection?: Row;
             {candidates.map(item => <option key={item.id} value={item.id}>{item.status} · {item.caseId} · {item.updatedAt || item.id}</option>)}
           </select></Field>}
           <Field label={label + " prompt"}><textarea rows={4} maxLength={12000} value={prompt} onChange={event => setPrompt(event.target.value)} /></Field>
+          <small className="muted">{prompt.length.toLocaleString()} / 12,000 characters</small>
         </>}
         {readOnly && <p className="muted">This GET endpoint retrieves its configured response without workspace context.</p>}
-        <button disabled={!!busy || (!readOnly && (!prompt.trim() || (scope === "operation" && !operation) || (scope === "tests" && !runIds.length)))} onClick={() => void perform("preview")}>Preview request</button>
+        <button disabled={!!busy || (!readOnly && (!prompt.trim() || (scope === "operation" && !operation) || (scope === "tests" && !runIds.length)))} onClick={() => void perform("preview")}>
+          {busy === "preview" ? <><Loader2 size={15} className="spin" /> Preparing…</> : "Preview request"}
+        </button>
       </div>
       {preview && preview.identity === identity && <div className="ai-review-detail">
+        <span className="section-label">Review before sending</span>
         <strong>Review data before sending to {preview.destination}</strong>
         {!readOnly && <pre className="code output">{preview.prompt}</pre>}
         <div className="toolbar">
-          <button className="primary" disabled={!!busy} onClick={() => void perform("send")}><Send size={15} /> Confirm and send</button>
           <button onClick={() => setPreview(undefined)}>Cancel preview</button>
+          <button className="primary" disabled={!!busy} onClick={() => void perform("send")}>
+            {busy === "send" ? <><Loader2 size={15} className="spin" /> Sending…</> : <><Send size={15} /> Confirm and send</>}
+          </button>
         </div>
       </div>}
     </>}
-    {error && <p role="alert" className="error">{error}</p>}
+    {error && <p role="alert" className="error"><AlertTriangle size={14} /> {error}</p>}
     {result && <div className="ai-review-detail">
-      <h3>Provider response</h3>
+      <h3>Provider response <Badge tone="green">Received</Badge></h3>
       <small>Request ID <code>{result.requestId}</code></small>
-      {result.proposalId ? <p>Task queued for approval in Integration Hub. Proposal <code>{result.proposalId}</code></p>
+      {result.proposalId ? <div className="info-box">
+        <Info size={15} />
+        <span>Task queued for approval in Integration Hub. Proposal <code>{result.proposalId}</code></span>
+      </div>
         : <pre className="code output">{typeof result.result?.response === "string" ? result.result.response
         : result.result?.choices?.[0]?.message?.content || pretty(result.result?.response ?? result.result)}</pre>}
     </div>}

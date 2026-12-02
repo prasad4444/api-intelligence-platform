@@ -2,6 +2,7 @@ import RequestDiagnostic from "./RequestDiagnostic";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Lock } from "lucide-react";
 import { post, pretty, type Row } from "./api";
+import { Badge, EmptyState, ErrorState, SearchField } from "./components";
 import { Media, Schema } from "./EndpointBrowser";
 import { explorerModel, mediaExamples, object, operationParameters, operationServers, resolve, type Operation } from "./endpoint-model";
 import "./swagger-preview.css";
@@ -13,6 +14,14 @@ type ExecutionContext = {
   profiles: Row[];
   enabled: boolean;
 };
+
+/** HTTP status → badge tone, per the design system (§1). */
+function statusTone(status: unknown): string {
+  const code = String(status ?? "");
+  if (/^2/.test(code)) return "green";
+  if (/^4/.test(code) || /^5/.test(code)) return "red";
+  return "neutral";
+}
 
 function OperationDetails({ item, document, execution }: {
   item: Operation;
@@ -86,10 +95,11 @@ function OperationDetails({ item, document, execution }: {
     {text(item.operation.description) && <p className="swagger-description">{item.operation.description}</p>}
     <div className="swagger-section-bar">
       <h4>Parameters</h4>
-      <button type="button" disabled={!available} title={available ? undefined : "Use the latest saved contract with an absolute HTTP(S) server and supported method"}
+      <button type="button" className={editing ? "" : "primary"} disabled={!available}
+        title={available ? undefined : "Use the latest saved contract with an absolute HTTP(S) server and supported method"}
         onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Try it out"}</button>
     </div>
-    {parameters.length ? <table className="swagger-table">
+    {parameters.length ? <table className="swagger-table data-table">
       <thead><tr><th>Name</th><th>Description</th></tr></thead>
       <tbody>{parameters.map((parameter, index) => {
         const name = text(parameter.name) || text(parameter.$ref);
@@ -105,7 +115,7 @@ function OperationDetails({ item, document, execution }: {
           </td>
         </tr>;
       })}</tbody>
-    </table> : <p className="swagger-padded">No parameters</p>}
+    </table> : <div className="swagger-padded"><EmptyState title="No parameters" body="This operation defines no parameters." /></div>}
     {item.operation.requestBody && <>
       <div className="swagger-section-bar"><h4>Request body {request.required && <small className="swagger-required">required</small>}</h4></div>
       <div className="swagger-padded">
@@ -153,21 +163,29 @@ function OperationDetails({ item, document, execution }: {
         </fieldset>;
       })}
       <div className="swagger-request-preview"><small>Request preview · credentials resolved by Spring Boot</small><code>{item.method} {base}{item.path}</code></div>
-      {error && <p role="alert" className="error">{error}</p>}
-      <button type="button" className="swagger-execute" disabled={busy || !supported || schemes.some(name => !credentials[name]?.secret)} onClick={() => void execute()}>{busy ? "Executing…" : "Execute"}</button>
+      {error && <ErrorState title="Request failed" detail={error} />}
+      <button type="button" className="primary swagger-execute" disabled={busy || !supported || schemes.some(name => !credentials[name]?.secret)}
+        aria-busy={busy} onClick={() => void execute()}>
+        {busy && <span className="swagger-spinner" aria-hidden="true" />}
+        {busy ? "Executing…" : "Execute"}
+      </button>
     </div>}
     <div className="swagger-section-bar"><h4>Responses</h4></div>
-    {result && <div className="swagger-padded"><h4>Server response</h4>
-      <p>{result.status || "Request failed"} · {result.durationMs} ms</p>
+    {result && <div className="swagger-padded swagger-result">
+      <h4>Server response</h4>
+      <p className="swagger-result-meta">
+        <Badge tone={statusTone(result.status)}>{result.status || "Request failed"}</Badge>
+        {result.durationMs !== undefined && <span>{result.durationMs} ms</span>}
+      </p>
       <RequestDiagnostic response={result} />
       <pre>{result.body || result.error}</pre>
       {result.headers && <details><summary>Response headers</summary><pre>{pretty(result.headers)}</pre></details>}
     </div>}
-    <table className="swagger-table">
+    <table className="swagger-table data-table responses-table">
       <thead><tr><th>Code</th><th>Description</th><th>Links</th></tr></thead>
       <tbody>{Object.entries(object(item.operation.responses)).map(([status, value]) => {
         const response = resolve(value, document);
-        return <tr key={status}><td>{status}</td><td>
+        return <tr key={status}><td><Badge tone={statusTone(status)}>{status}</Badge></td><td>
           <p>{text(response.description) || text(response["x-preview-warning"])}</p>
           {response.content && <Media content={response.content} document={document} mode="response" tabs />}
           {response.headers && <details><summary>Headers</summary>
@@ -202,15 +220,16 @@ export default function SwaggerPreview({ document, execution, focus }: { documen
   }
   return <div className="swagger-preview" aria-label="Swagger-style API documentation">
     <div className="swagger-info">
-      <div className="swagger-title"><h2>{text(document.info?.title) || "API documentation"}</h2>
-        {document.info?.version && <span className="swagger-version">{String(document.info.version)}</span>}
-        <span className="swagger-version swagger-oas">OAS {String(document.openapi).split(".").slice(0, 2).join(".")}</span>
+      <div className="swagger-title">
+        <h2>{text(document.info?.title) || "API documentation"}</h2>
+        {document.info?.version && <Badge tone="neutral">v{String(document.info.version)}</Badge>}
+        <Badge tone="green">OAS {String(document.openapi).split(".").slice(0, 2).join(".")}</Badge>
       </div>
       {text(document.info?.description) && <p className="swagger-description">{document.info.description}</p>}
     </div>
     <div className="swagger-operations">
-      <input aria-label="Filter Swagger operations" placeholder="Filter by tag, method or path" value={filter} onChange={event => setFilter(event.target.value)} />
-      {tags.length === 0 && <p>No matching operations</p>}
+      <SearchField value={filter} onChange={setFilter} placeholder="Filter by tag, method or path" aria-label="Filter Swagger operations" />
+      {tags.length === 0 && <EmptyState title="No matching operations" body="No operations match this filter. Try a different tag, method, or path." />}
       {[...tags].map(([tag, items]) => <details key={tag} className="swagger-tag" open>
         <summary><strong>{tag}</strong><span>{text(Array.isArray(document.tags) && document.tags.find((entry: Row) => entry?.name === tag)?.description)}</span><ChevronDown size={20} /></summary>
         {items.map(item => <OperationBlock key={item.key} item={item} document={document} execution={execution} open={active === item.key} toggle={toggle} executionKey={executionKey} />)}
