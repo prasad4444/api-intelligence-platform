@@ -238,6 +238,26 @@ class ConnectionServiceTest {
     verify(audit).record(eq("alice"), eq("connection:reconnect"), eq("github"), eq(id), eq("SUCCESS"), anyString());
   }
 
+  @Test
+  void connectFromDefinitionDefaultsNameToDefinitionNamePersonal() {
+    // mergeDefinition: a connection with no name takes the definition name
+    // plus " (personal)". No credential, so connect returns early without
+    // a live verify and the saved row proves the default.
+    var definition = store.parse("{}");
+    definition.put("id", "def-gh-1");
+    definition.put("provider", "github");
+    definition.put("name", "My GitHub");
+    definition.put("baseUrl", server.baseUrl());
+    definition.put("authType", "BEARER");
+    store.save("integrations", definition, "alice");
+    var saved = connections.connect(store.parse("{}")
+      .put("provider", "github").put("definitionId", "def-gh-1")
+      .put("baseUrl", server.baseUrl()).put("authType", "BEARER"), "alice");
+    assertEquals("NOT_CONNECTED", saved.path("state").asText());
+    var stored = store.get("connections", saved.path("id").asText());
+    assertEquals("My GitHub (personal)", stored.path("name").asText());
+  }
+
   private void seedGithubRow(String id, String state) {
     ObjectNode row = store.parse("{}");
     row.put("id", id);

@@ -579,7 +579,7 @@ public class ConnectionService {
     }
     if (definition.has("aiHeaders")) connection.set("aiHeaders", definition.path("aiHeaders").deepCopy());
     if (definition.has("eventSignals")) connection.set("eventSignals", definition.path("eventSignals").deepCopy());
-    if (connection.path("name").isBlank()) {
+    if (connection.path("name").asText().isBlank()) {
       connection.put("name", definition.path("name").asText(definition.path("provider").asText()) + " (personal)");
     }
   }
