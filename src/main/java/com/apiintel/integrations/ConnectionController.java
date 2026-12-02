@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,14 +14,28 @@ import org.springframework.web.bind.annotation.*;
 public class ConnectionController {
 
   private final ConnectionService connections;
+  private final ConnectionHealthService health;
 
-  public ConnectionController(ConnectionService connections) {
+  @Autowired
+  public ConnectionController(ConnectionService connections, ConnectionHealthService health) {
     this.connections = connections;
+    this.health = health;
+  }
+
+  /** Tests that wire the controller by hand keep working without a health bean. */
+  public ConnectionController(ConnectionService connections) {
+    this(connections, new ConnectionHealthService(connections));
   }
 
   @GetMapping
   public List<ObjectNode> mine(Principal principal) {
     return connections.listMine(principal.getName());
+  }
+
+  /** Read-only health summary for the Connection Health dashboard. */
+  @GetMapping("/health")
+  public ObjectNode health(Principal principal) {
+    return health.health(principal.getName());
   }
 
   @GetMapping("/definitions")

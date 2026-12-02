@@ -23,6 +23,7 @@ import {
   RefreshCw,
   MonitorSmartphone,
   Gauge,
+  HeartPulse,
   Bell,
   BookOpen,
 } from "lucide-react";
@@ -43,6 +44,7 @@ import {
   Admin,
 } from "./pages";
 import { ConnectionStudio } from "./ConnectionStudio";
+import { ConnectionHealth } from "./ConnectionHealth";
 import { KnowledgeTab, Monitoring } from "./Monitoring";
 const nav = [
   ["Dashboard", LayoutDashboard],
@@ -58,6 +60,7 @@ const nav = [
   ["Dev Utilities", Wrench],
   ["Integration Hub", PlugZap],
   ["Connection Studio", MonitorSmartphone],
+  ["Connection Health", HeartPulse],
   ["Monitoring", Gauge],
   ["Admin", Settings],
 ] as const;
@@ -77,6 +80,7 @@ const descriptions: Record<string, string> = {
     "One control plane for your tools, credentials and agents.",
   "Connection Studio":
     "Pair your own apps, record flows and activate chat connectors.",
+  "Connection Health": "Every connection's live status, in one place.",
   Monitoring:
     "Compare over time, schedule reports, alert on what matters, investigate with AI.",
   Admin: "Access policies, encrypted secrets and traceable changes.",
@@ -93,6 +97,7 @@ const pageKinds: Record<string, string[]> = {
   "AI Copilot": ["integrations", "ai-drafts", "runs", "connections"],
   "Integration Hub": ["integrations", "events", "connections"],
   "Connection Studio": ["connections", "environments", "specs"],
+  "Connection Health": ["connections"],
   Monitoring: ["connections"],
   GitHub: ["integrations", "connections"],
   Admin: [],
@@ -374,6 +379,8 @@ export default function App() {
             <GitHubPage {...props} />
           ) : page === "Connection Studio" ? (
             <ConnectionStudio {...props} />
+          ) : page === "Connection Health" ? (
+            <ConnectionHealth {...props} />
           ) : page === "Monitoring" ? (
             <Monitoring {...props} />
           ) : (

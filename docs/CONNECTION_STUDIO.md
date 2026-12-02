@@ -53,6 +53,12 @@ mvn -q exec:java "-Dexec.mainClass=com.apiintel.integrations.DiscoveryCommand" "
 | Jira Data Center | PAT / existing auth | Search (`/rest/api/2/search`), issue, approved writes | Credential in vault | n/a | Network reachability, host approval |
 | GitHub | PAT | Repo browsing, file context, approved writes | PAT in vault | n/a | PAT scopes for target repos |
 
+## Connection health dashboard
+
+**Connection Health** in the left navigation shows every connection's live status in one place instead of hunting red ERROR badges across pages: `GET /api/connections/health` returns summary counts (healthy / needs attention / error / never tested / not testable) plus one card per connection with its state, last-tested time, last error in plain words, and a suggested next step (for example, a 401 on Jira points at a fresh API token; a 403 points at the account lacking access). Test and Reconnect on each card reuse the same endpoints as Connection Studio.
+
+Health is derived from the stored verify results (`lastTestedAt`, `lastTestedStatus`, `lastError`), so the dashboard never tests anything itself and never sees a credential. Providers whose verify performs no live provider call (Splunk, and AI providers with neither chat enabled nor a request method configured) are reported as "not testable" rather than "healthy".
+
 ## Verification status
 
 Fixture-verified by automated tests:
