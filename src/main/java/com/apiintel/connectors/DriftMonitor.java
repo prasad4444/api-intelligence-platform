@@ -18,6 +18,14 @@ import org.springframework.stereotype.Service;
  * and compared with the {@code schemaHash} stored when the connector version
  * was saved; a mismatch flags {@code driftDetected}, emits a SCHEMA_DRIFT
  * timeline event and degrades the connector's health status.
+ *
+ * <p>D5 — single source of truth for {@code schemaHash}: the shape hash of
+ * a <em>sample response</em> (see {@link ConnectorService#saveVersion},
+ * which accepts {@code sampleResponse} or computes the hash from the last
+ * probe response). The old code hashed the JSON-schema <em>document</em>
+ * at save time while this class hashed live responses, so the two hashes
+ * could never agree. {@link #shapeHash} is the only hash function; the
+ * stored hash, the drift comparison and the UI display all use it.
  */
 @Service
 public class DriftMonitor {
@@ -73,6 +81,10 @@ public class DriftMonitor {
         if (!actual.isBlank() && !stored.equals(actual)) {
           c.put("driftDetected", true);
           c.put("driftAt", Instant.now().toString());
+          // Record both sides so the UI can show what changed without
+          // re-running the call.
+          c.put("driftExpectedHash", stored);
+          c.put("driftActualHash", actual);
           c.put("health", "DEGRADED");
           activity.emit(c.path("ownerId").asText(), c.path("id").asText(), null,
               "SCHEMA_DRIFT", "Response schema changed (expected " + stored + ", got " + actual + ")");

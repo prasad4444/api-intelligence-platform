@@ -1,6 +1,7 @@
 package com.apiintel.studio;
 
 import com.apiintel.config.BrowserLaunchSettings;
+import com.apiintel.security.CaptureSanitizer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.Files;
@@ -25,6 +26,14 @@ import org.springframework.stereotype.Component;
  * the sandbox can be blocked — see README "Chromium inside a company
  * network". A launch failure names the likely cause and the setting to
  * change instead of surfacing the raw Playwright error alone.
+ *
+ * <p>Captures are sanitized at the source ({@link CaptureSanitizer}):
+ * sensitive headers are dropped (CSRF values redacted), the URL query and
+ * the response preview are scrubbed before the capture leaves this class.
+ * The request body and the cookie header are left untouched here on
+ * purpose — {@code StudioService.onCapture} vaults the faithful originals
+ * at capture time and stores only vault references, so replay keeps
+ * working while the SQLite row never holds a raw secret.
  *
  * <p>Installed Chrome is the primary path: when {@code BROWSER_EXECUTABLE_PATH}
  * or {@code BROWSER_CHANNEL} is configured, the platform launches that Chrome
@@ -52,6 +61,9 @@ public class PlaywrightBrowserLauncher implements BrowserLauncher {
   public BrowserHandle open(OpenRequest request) throws Exception {
     String profile = request.connection().path("browserProfileDir").asText("");
     if (profile.isBlank()) throw new IllegalArgumentException("Missing browser profile directory");
+    // D16: an unknown channel fails fast here with the supported list,
+    // before Playwright produces a raw "browser not found" error.
+    settings.normalizedChannel();
     assertConfiguredChromePresent();
     var options = new com.microsoft.playwright.BrowserType.LaunchPersistentContextOptions()
       .setHeadless(settings.effectiveHeadless(request.headless()))
@@ -105,6 +117,11 @@ public class PlaywrightBrowserLauncher implements BrowserLauncher {
           }
         } catch (Exception ignored) {
         }
+        // Sanitize before the capture leaves the browser callback: drop
+        // sensitive headers, scrub the URL query and the response preview.
+        // Body/cookie stay raw in memory only — StudioService.onCapture
+        // vaults them at capture time and stores only vault references.
+        CaptureSanitizer.sanitizeCaptureInPlace(capture);
         request.onCapture().accept(capture);
       } catch (RuntimeException ignored) {
       }
@@ -125,23 +142,28 @@ public class PlaywrightBrowserLauncher implements BrowserLauncher {
   }
 
   /**
-   * Launch-failure text for this launch site. A configured Chrome that is
-   * missing names the setting and the path checked and never falls through
-   * to a download; a download/install failure names the corporate TLS
-   * interception cause; anything else keeps the shared hint. The original
-   * exception is always chained by the caller, never swallowed.
+   * Launch-failure text for this launch site. Every failure is now
+   * prefixed with its §10 diagnostic code + title + remediation (see
+   * {@link BrowserDiagnostics}), so the studio UI can show a checkable
+   * cause instead of a paragraph of hints. A configured Chrome/Edge that
+   * is missing names the setting and the path checked and never falls
+   * through to a download; a download/install failure names the corporate
+   * TLS interception cause; anything else keeps the shared hint. The
+   * original exception is always chained by the caller, never swallowed.
    *
    * <p>Note: the wording deliberately avoids "login", "auth" and "sign in"
    * so {@code PlaywrightCaptureTransport} does not mistake a launch failure
    * for a reconnect-required session.
    */
   private static String launchFailureMessage(RuntimeException cause, BrowserLaunchSettings settings) {
+    var diagnosis = BrowserDiagnostics.classify(cause, settings);
+    String prefix = "[" + diagnosis.code() + "] " + diagnosis.title() + ". ";
     if (isMissingExecutable(cause)) {
-      if (settings.executablePath() != null) return configuredExecutableMissingHint(settings);
-      if (settings.channel() != null) return configuredChannelMissingHint(cause, settings);
+      if (settings.executablePath() != null) return prefix + configuredExecutableMissingHint(settings);
+      if (settings.channel() != null) return prefix + configuredChannelMissingHint(cause, settings);
     }
-    if (isBrowserDownloadFailure(cause)) return browserDownloadFailureHint(cause, settings);
-    return BrowserLaunchSettings.launchFailureHint(cause, settings);
+    if (isBrowserDownloadFailure(cause)) return prefix + browserDownloadFailureHint(cause, settings);
+    return prefix + diagnosis.remediation() + " " + BrowserLaunchSettings.launchFailureHint(cause, settings);
   }
 
   private static String configuredExecutableMissingHint(BrowserLaunchSettings settings) {
@@ -151,9 +173,11 @@ public class PlaywrightBrowserLauncher implements BrowserLauncher {
   }
 
   private static String configuredChannelMissingHint(RuntimeException cause, BrowserLaunchSettings settings) {
-    return "Configured Chrome not found: BROWSER_CHANNEL (platform.browser.channel) is set to '"
+    return "Configured browser not found: BROWSER_CHANNEL (platform.browser.channel) is set to '"
       + settings.channel()
-      + "' but Playwright could not find an installed browser for that channel. The platform launches the installed Chrome directly and never attempts a Playwright download when a channel is configured — install Google Chrome, or set BROWSER_EXECUTABLE_PATH to the installed chrome.exe."
+      + "' but Playwright could not find an installed browser for that channel. Supported channels: "
+      + String.join(", ", BrowserChannel.supportedNames())
+      + ". The platform launches the installed browser directly and never attempts a Playwright download when a channel is configured — install Google Chrome or Microsoft Edge, or set BROWSER_EXECUTABLE_PATH to the installed chrome.exe/msedge.exe."
       + reportExcerpt(cause);
   }
 
@@ -248,6 +272,57 @@ public class PlaywrightBrowserLauncher implements BrowserLauncher {
     @Override
     public String identity() {
       return "";
+    }
+
+    // ---- Typed UI operations (§12): Playwright locators, never
+    // arbitrary evaluate() scripts. Selectors are Playwright selectors
+    // (role=…, label=…, [data-testid=…], #id, CSS).
+
+    @Override
+    public void navigate(String url) {
+      page.navigate(url, new com.microsoft.playwright.Page.NavigateOptions().setTimeout(30_000));
+    }
+
+    @Override
+    public void waitForSelector(String selector, int timeoutMs) {
+      page.locator(selector).waitFor(
+          new com.microsoft.playwright.Locator.WaitForOptions().setTimeout(timeoutMs));
+    }
+
+    @Override
+    public void waitForLoadState(int timeoutMs) {
+      page.waitForLoadState(com.microsoft.playwright.options.LoadState.NETWORKIDLE,
+          new com.microsoft.playwright.Page.WaitForLoadStateOptions().setTimeout(timeoutMs));
+    }
+
+    @Override
+    public void fill(String selector, String value) {
+      page.locator(selector).fill(value,
+          new com.microsoft.playwright.Locator.FillOptions().setTimeout(10_000));
+    }
+
+    @Override
+    public void click(String selector) {
+      page.locator(selector).click(
+          new com.microsoft.playwright.Locator.ClickOptions().setTimeout(10_000));
+    }
+
+    @Override
+    public String extractText(String selector) {
+      return page.locator(selector).innerText();
+    }
+
+    @Override
+    public java.nio.file.Path download(String url, java.nio.file.Path targetDir) {
+      var download = page.waitForDownload(
+          () -> page.navigate(url, new com.microsoft.playwright.Page.NavigateOptions().setTimeout(30_000)));
+      String filename = download.suggestedFilename();
+      if (filename == null || filename.isBlank()) filename = "download";
+      // A hostile filename must not escape the target directory.
+      filename = java.nio.file.Path.of(filename).getFileName().toString();
+      java.nio.file.Path target = targetDir.resolve(filename);
+      download.saveAs(target);
+      return target;
     }
 
     @Override

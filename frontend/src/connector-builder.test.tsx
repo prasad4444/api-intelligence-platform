@@ -13,6 +13,7 @@ const apiMock = vi.hoisted(() => ({
     saveConnectorVersion: vi.fn((): Promise<Row> => Promise.resolve({})),
     validateVersion: vi.fn((): Promise<Row> => Promise.resolve({})),
     activateVersion: vi.fn((): Promise<Row> => Promise.resolve({})),
+    acknowledgeDrift: vi.fn((): Promise<Row> => Promise.resolve({})),
     codegen: vi.fn(),
     validateGenerated: vi.fn(),
     proposePr: vi.fn(),
@@ -139,5 +140,46 @@ describe("VersionsPanel", () => {
     await waitFor(() => expect(apiMock.api.validateVersion).toHaveBeenCalledWith("v1"));
     fireEvent.click(screen.getByText("Activate"));
     await waitFor(() => expect(apiMock.api.activateVersion).toHaveBeenCalledWith("v2"));
+  });
+
+  it("offers one-click rollback for a SUPERSEDED version", async () => {
+    apiMock.api.connectorVersions.mockResolvedValue([
+      { id: "v1", version: 1, status: "SUPERSEDED", schemaHash: "deadbeef", schemaHashSource: "sample" },
+      { id: "v2", version: 2, status: "ACTIVE", schemaHash: "cafef00d", schemaHashSource: "sample" },
+    ]);
+    render(<VersionsPanel connection={connection} />);
+    expect(await screen.findByText("v1")).toBeInTheDocument();
+    expect(screen.getAllByText("(sample)")).toHaveLength(2);
+    fireEvent.click(screen.getByText("Roll back to this version"));
+    await waitFor(() => expect(apiMock.api.activateVersion).toHaveBeenCalledWith("v1"));
+  });
+
+  it("sends the sample response with a saved version and rejects bad JSON", async () => {
+    apiMock.api.connectorVersions.mockResolvedValue([]);
+    render(<VersionsPanel connection={connection} />);
+    expect(await screen.findByText("Connector versions")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Sample response for schema hash"),
+      { target: { value: "{\"answer\": \"hi\", \"count\": 3}" } });
+    fireEvent.click(screen.getByText("Save current as version"));
+    await waitFor(() => expect(apiMock.api.saveConnectorVersion).toHaveBeenCalledWith("c1",
+      expect.objectContaining({ sampleResponse: { answer: "hi", count: 3 } })));
+    fireEvent.change(screen.getByLabelText("Sample response for schema hash"),
+      { target: { value: "{not json" } });
+    fireEvent.click(screen.getByText("Save current as version"));
+    expect(await screen.findByText("Sample response is not valid JSON")).toBeInTheDocument();
+  });
+
+  it("shows drift and acknowledges it", async () => {
+    apiMock.api.connectorVersions.mockResolvedValue([]);
+    apiMock.api.acknowledgeDrift.mockResolvedValue({ driftDetected: false, health: "OK" });
+    render(<VersionsPanel connection={{
+      ...connection,
+      driftDetected: true, driftAt: "2026-12-01T10:00:00Z",
+      driftExpectedHash: "deadbeef0011", driftActualHash: "cafef00d0022",
+    }} />);
+    expect(await screen.findByText(/Response schema drift detected/)).toBeInTheDocument();
+    expect(screen.getByText("deadbeef")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Acknowledge drift"));
+    await waitFor(() => expect(apiMock.api.acknowledgeDrift).toHaveBeenCalledWith("c1"));
   });
 });

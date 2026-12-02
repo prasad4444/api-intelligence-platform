@@ -39,6 +39,12 @@ public class ConnectorController {
     return connectors.activate(id, p.getName());
   }
 
+  /** D5: acknowledge (clear) a drift flag on a connection. */
+  @PostMapping("/{connectionId}/drift/acknowledge")
+  public ObjectNode acknowledgeDrift(@PathVariable String connectionId, Principal p) {
+    return connectors.acknowledgeDrift(connectionId, p.getName());
+  }
+
   @GetMapping("/health")
   public List<ObjectNode> health(Principal p) {
     return connectors.health(p.getName());

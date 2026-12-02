@@ -194,21 +194,47 @@ public class ReplayService {
         }
       }
     }
-    String cookies = cookieHeader(connection, URI.create(saved.path("url").asText()));
+    String cookies = cookieHeader(saved, connection, URI.create(saved.path("url").asText()));
     if (!cookies.isBlank()) builder.header("Cookie", cookies);
   }
 
+  /**
+   * D3: the body for <em>this</em> saved capture is addressed directly
+   * through the {@code bodyRef} the sanitized capture path stored on the
+   * record. The old code prefix-scanned the vault for the first
+   * {@code capture-body-*} entry of the connection, so a connection with
+   * several saved captures replayed the wrong body. Rows saved before
+   * refs existed fall back to the prefix scan (then the scrubbed preview).
+   */
   private String body(ObjectNode saved, ObjectNode connection) {
+    String ownerId = connection.path("ownerId").asText();
+    String connectionId = connection.path("id").asText();
+    if (saved.hasNonNull("bodyRef")) {
+      String body = vault.getScoped(ownerId, connectionId, saved.path("bodyRef").asText());
+      return body == null || body.isBlank() ? null : body;
+    }
     if (saved.path("bodyStored").asBoolean()) {
-      for (String name : vault.scopedNames(connection.path("ownerId").asText(), connection.path("id").asText())) {
-        if (name.startsWith("capture-body-")) return vault.getScoped(connection.path("ownerId").asText(), connection.path("id").asText(), name);
+      for (String name : vault.scopedNames(ownerId, connectionId)) {
+        if (name.startsWith("capture-body-")) return vault.getScoped(ownerId, connectionId, name);
       }
     }
     return saved.path("bodyPreview").asText(null);
   }
 
-  private String cookieHeader(ObjectNode connection, URI uri) {
-    String session = vault.getScoped(connection.path("ownerId").asText(), connection.path("id").asText(), "session");
+  /**
+   * D3: the cookies for <em>this</em> saved capture are addressed
+   * directly through its {@code cookieRef}. Without a ref, the stored
+   * browser session (domain/path/secure-checked below) is used, and only
+   * pre-D3 rows fall back to the first {@code capture-cookie-*} vault entry.
+   */
+  private String cookieHeader(ObjectNode saved, ObjectNode connection, URI uri) {
+    String ownerId = connection.path("ownerId").asText();
+    String connectionId = connection.path("id").asText();
+    if (saved != null && saved.hasNonNull("cookieRef")) {
+      String header = vault.getScoped(ownerId, connectionId, saved.path("cookieRef").asText());
+      return header == null ? "" : header;
+    }
+    String session = vault.getScoped(ownerId, connectionId, "session");
     if (session.isBlank()) {
       for (String name : vault.scopedNames(connection.path("ownerId").asText(), connection.path("id").asText())) {
         if (name.startsWith("capture-cookie-")) {
@@ -234,6 +260,12 @@ public class ReplayService {
     String domain = cookie.path("domain").asText("");
     String path = cookie.path("path").asText("/");
     boolean secure = cookie.path("secure").asBoolean(false);
+    // D11: an expired cookie (stored expiresAt, from Expires/Max-Age) is
+    // never sent — the old code had no expiry concept at all.
+    if (cookie.hasNonNull("expiresAt")
+        && cookie.path("expiresAt").asLong(Long.MAX_VALUE) <= System.currentTimeMillis()) {
+      return false;
+    }
     if (secure && !"https".equals(uri.getScheme())) return false;
     if (!domain.isBlank()) {
       String host = uri.getHost() == null ? "" : uri.getHost();
@@ -246,6 +278,19 @@ public class ReplayService {
     return uriPath.startsWith(path.isBlank() ? "/" : path);
   }
 
+  /**
+   * D11: {@code set-cookie} handling with expiry and dedup. The old code
+   * appended every cookie on every replay — no expiry, no dedup, path
+   * always {@code /}, domain always forced to the connection base host —
+   * so the vault session grew without bound and stale cookies were sent
+   * forever. Now: {@code Expires} / {@code Max-Age} are honoured
+   * (expired cookies are dropped, and a {@code Max-Age=0} / past
+   * {@code Expires} deletes the stored cookie); cookies dedup by
+   * (name, domain, path) with the newest value winning; the response's
+   * own {@code Path} / {@code Domain} are preserved instead of being
+   * forced. The stored {@code expiresAt} (epoch millis) is what
+   * {@link #cookieAllowed} checks before sending.
+   */
   private void updateCookies(ObjectNode connection, HttpResponse<String> response, String username) {
     List<String> setCookies = response.headers().allValues("set-cookie");
     if (setCookies.isEmpty()) return;
@@ -255,15 +300,64 @@ public class ReplayService {
       String session = vault.getScoped(ownerId, connectionId, "session");
       ObjectNode root = session.isBlank() ? json.createObjectNode() : (ObjectNode) json.readTree(session);
       var cookies = root.withArray("cookies");
+      String defaultDomain = URI.create(connection.path("baseUrl").asText()).getHost();
       for (String header : setCookies) {
         String[] parts = header.split(";", 2);
         String[] nv = parts[0].split("=", 2);
         if (nv.length < 2) continue;
+        String name = nv[0].trim();
+        String value = nv[1].trim();
+        String path = "/";
+        String domain = defaultDomain;
+        Long expiresAt = null;
+        boolean delete = false;
+        if (parts.length > 1) {
+          for (String attr : parts[1].split(";")) {
+            String[] kv = attr.trim().split("=", 2);
+            String attrName = kv[0].trim().toLowerCase(Locale.ROOT);
+            String attrValue = kv.length > 1 ? kv[1].trim() : "";
+            switch (attrName) {
+              case "path" -> { if (!attrValue.isBlank()) path = attrValue; }
+              case "domain" -> { if (!attrValue.isBlank()) domain = attrValue.replaceFirst("^\\.", ""); }
+              case "max-age" -> {
+                try {
+                  long seconds = Long.parseLong(attrValue);
+                  if (seconds <= 0) delete = true;
+                  else expiresAt = System.currentTimeMillis() + seconds * 1000L;
+                } catch (NumberFormatException ignored) {
+                }
+              }
+              case "expires" -> {
+                try {
+                  long epoch = java.time.ZonedDateTime.parse(attrValue,
+                      java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                      .toInstant().toEpochMilli();
+                  if (epoch <= System.currentTimeMillis()) delete = true;
+                  else expiresAt = epoch;
+                } catch (RuntimeException ignored) {
+                }
+              }
+              default -> { }
+            }
+          }
+        }
+        // Dedup by (name, domain, path): remove any stored cookie with
+        // the same triple, then add the new one — unless it deletes it.
+        for (int i = cookies.size() - 1; i >= 0; i--) {
+          JsonNode existing = cookies.get(i);
+          if (name.equals(existing.path("name").asText())
+              && domain.equalsIgnoreCase(existing.path("domain").asText(""))
+              && path.equals(existing.path("path").asText("/"))) {
+            cookies.remove(i);
+          }
+        }
+        if (delete) continue;
         ObjectNode cookie = json.createObjectNode();
-        cookie.put("name", nv[0].trim());
-        cookie.put("value", nv[1].trim());
-        cookie.put("path", "/");
-        cookie.put("domain", URI.create(connection.path("baseUrl").asText()).getHost());
+        cookie.put("name", name);
+        cookie.put("value", value);
+        cookie.put("path", path);
+        cookie.put("domain", domain);
+        if (expiresAt != null) cookie.put("expiresAt", expiresAt);
         cookies.add(cookie);
       }
       vault.putScoped(ownerId, connectionId, "session", root.toString());

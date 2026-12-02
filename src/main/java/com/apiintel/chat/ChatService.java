@@ -4,6 +4,7 @@ import com.apiintel.diagnostics.ApiRequestLog;
 import com.apiintel.integrations.ApprovedHosts;
 import com.apiintel.integrations.ConnectionService;
 import com.apiintel.integrations.IntegrationService;
+import com.apiintel.policy.PolicyService;
 import com.apiintel.security.PlatformUserService;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -51,8 +52,32 @@ public class ChatService {
   private final com.apiintel.oauth.TokenRefresher refresher;
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private com.apiintel.knowledge.KnowledgeService knowledge;
+  /**
+   * Policy modes (§55). Optional injection following the {@code knowledge}
+   * pattern above: when Spring does not supply one (plain unit-test
+   * construction), the permissive default means no modes are active and
+   * behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  /** Test seam: replace the policy service (mirrors the launcher setter in StudioService). */
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
   private final Map<String, Disposable> inflight = new ConcurrentHashMap<>();
   private final Map<String, String> inflightMessage = new ConcurrentHashMap<>();
+
+  /**
+   * D8: conversations with a send reserved (taken in {@link #send} before
+   * any side effect, released when the stream terminates or setup throws).
+   * The old code only tracked the subscription in {@code inflight} — and
+   * only once the lazy Flux was subscribed to — so a second concurrent
+   * send overwrote the map entry and orphaned the first stream's cancel.
+   * The reservation closes that window: a second send gets 409.
+   */
+  private final java.util.Set<String> sendReserved = ConcurrentHashMap.newKeySet();
 
   public ChatService(JdbcTemplate db, RecordStore store, PlatformUserService users,
       ConnectionService connections, IntegrationService integrations, ChatAdapters adapters,
@@ -236,6 +261,25 @@ public class ChatService {
       str(conversation.get("connection_id") == null ? conversation.get("CONNECTION_ID") : conversation.get("connection_id")));
     if (targetConnectionId.isBlank()) throw new IllegalArgumentException("Choose a provider first");
     var connector = resolveConnection(targetConnectionId, username);
+    // Policy modes (§55): refuse before any side effect (no context build,
+    // no grant consumption, no message written). NO_EXTERNAL_AI refuses
+    // non-local providers; NO_BROWSER_AUTOMATION refuses browser-backed sends.
+    // Preview stays allowed: it only builds context locally and issues the
+    // confirmation grant, it never calls a provider.
+    policies.requireExternalAiAllowed(connector);
+    var adapter = adapters.forConnection(connector);
+    if ("browser-replay".equals(adapter.name())) policies.requireBrowserAutomationAllowed();
+    // Concurrency bound (D8): a second concurrent send in the same
+    // conversation is rejected with 409 instead of orphaning the first
+    // stream's cancel. Reserved before any side effect (grant consumption,
+    // message writes) and released when the stream terminates/disposes or
+    // when the synchronous setup below throws.
+    if (!sendReserved.add(conversationId)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT,
+          "Another send is already running in this conversation — cancel it or wait for it to finish");
+    }
+    Flux<ServerSentEvent<JsonNode>> flux;
+    try {
     String prompt = input.path("prompt").asText("").trim();
     if (prompt.isBlank() || prompt.length() > 12000) {
       throw new IllegalArgumentException("Enter a prompt of up to 12,000 characters");
@@ -268,7 +312,6 @@ public class ChatService {
       ConfirmationGrants.fingerprint(identity.toString()));
 
     String oid = ownerId(username);
-    var adapter = adapters.forConnection(connector);
     var caps = adapter.capabilities(connector);
 
     // Bind the conversation to the connection on first send / provider switch.
@@ -305,7 +348,7 @@ public class ChatService {
       stream = Flux.error(e);
     }
     final var outbound = stream;
-    return Flux.create(emitter -> {
+    flux = Flux.create(emitter -> {
       var metaData = ChatSupport.JSON.createObjectNode();
       metaData.put("messageId", assistantMessageId);
       metaData.put("provider", connector.path("provider").asText());
@@ -349,16 +392,24 @@ public class ChatService {
       inflight.put(conversationId, sub);
       inflightMessage.put(conversationId, assistantMessageId);
       emitter.onDispose(() -> {
+        sendReserved.remove(conversationId);
         inflight.remove(conversationId, sub);
         inflightMessage.remove(conversationId, assistantMessageId);
       });
     });
+    } catch (RuntimeException e) {
+      sendReserved.remove(conversationId);
+      throw e;
+    }
+    return flux;
   }
 
   public ObjectNode cancel(String conversationId, String username) {
     ownConversation(conversationId, username);
     var sub = inflight.remove(conversationId);
     if (sub != null) sub.dispose();
+    // Also release a reservation whose stream was never subscribed to.
+    sendReserved.remove(conversationId);
     var result = store.parse("{}").put("cancelled", sub != null);
     return result;
   }
