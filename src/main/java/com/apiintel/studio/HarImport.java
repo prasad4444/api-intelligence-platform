@@ -1,5 +1,6 @@
 package com.apiintel.studio;
 
+import com.apiintel.security.CaptureSanitizer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -14,17 +15,22 @@ import java.util.regex.Pattern;
  * type is not recorded, requests that are not obviously static assets),
  * strips cookie/authorization/token headers and password-like body fields,
  * and reports everything removed so the user sees what was dropped.
+ *
+ * <p>All secret rules live in {@link CaptureSanitizer} — this class only
+ * applies them to HAR entries. In addition to the original header + JSON
+ * body scrubbing (D10 gaps, fixed in Phase 1): URL query strings are
+ * scrubbed (tokens in {@code ?access_token=...} no longer leak into stored
+ * captures), non-JSON form-encoded bodies are scrubbed pair by pair, and
+ * {@code responsePreview} is scrubbed structurally for JSON and by token
+ * patterns for anything else. CSRF header names are kept with a
+ * {@code REDACTED} value so inference can still detect browser-backed
+ * replay from the name.
  */
 public final class HarImport {
 
   private static final ObjectMapper JSON = new ObjectMapper();
   private static final JsonNodeFactory J = JsonNodeFactory.instance;
   private static final long MAX_BYTES = 10L * 1024 * 1024;
-  private static final Set<String> DROP_HEADERS = Set.of(
-      "cookie", "authorization", "set-cookie", "proxy-authorization", "x-api-key",
-      "x-auth-token", "x-access-token", "x-csrf-token", "x-xsrf-token");
-  private static final Pattern SECRET_FIELD = Pattern.compile(
-      "(?i).*(password|passwd|secret|token|api[_-]?key|credential|session|otp|code|signature).*");
   private static final Pattern STATIC_ASSET = Pattern.compile(
       "(?i)\\.(js|css|png|jpe?g|gif|svg|ico|woff2?|ttf|map|webp)(\\?.*)?$");
 
@@ -32,7 +38,7 @@ public final class HarImport {
 
   /**
    * @return {captures:[{id,method,url,headers,body,status,contentType,responsePreview}],
-   *          removed:{entries:int,headers:[...],bodyFields:[...]}}
+   *          removed:{entries:int,headers:[...],bodyFields:[...],queryParams:[...],responseFields:[...]}}
    */
   public static ObjectNode sanitize(byte[] raw) {
     if (raw == null || raw.length == 0) throw new IllegalArgumentException("Empty HAR file");
@@ -51,82 +57,65 @@ public final class HarImport {
     var removed = out.putObject("removed");
     Set<String> removedHeaders = new LinkedHashSet<>();
     Set<String> removedFields = new LinkedHashSet<>();
+    Set<String> removedQueryParams = new LinkedHashSet<>();
+    Set<String> removedResponseFields = new LinkedHashSet<>();
     int skipped = 0;
 
     for (JsonNode entry : entries) {
       String resourceType = entry.path("_resourceType").asText("").toLowerCase();
       JsonNode request = entry.path("request");
-      String url = request.path("url").asText("");
-      if (!url.startsWith("http")) { skipped++; continue; }
+      String rawUrl = request.path("url").asText("");
+      if (!rawUrl.startsWith("http")) { skipped++; continue; }
       if (!resourceType.isBlank() && !Set.of("xhr", "fetch").contains(resourceType)) {
         skipped++;
         continue;
       }
-      String path = url.split("\\?", 2)[0];
+      String path = rawUrl.split("\\?", 2)[0];
       if (resourceType.isBlank() && STATIC_ASSET.matcher(path).find()) { skipped++; continue; }
 
       var capture = captures.addObject();
       capture.put("id", java.util.UUID.randomUUID().toString());
       capture.put("method", request.path("method").asText("GET"));
-      capture.put("url", url);
+      capture.put("url", CaptureSanitizer.scrubUrl(rawUrl, removedQueryParams));
       var headers = capture.putObject("headers");
       for (JsonNode h : request.path("headers")) {
-        String name = h.path("name").asText("").toLowerCase();
+        String name = h.path("name").asText("");
         if (name.isBlank()) continue;
-        if (DROP_HEADERS.contains(name) || name.startsWith("sec-") || name.startsWith("proxy-")) {
-          removedHeaders.add(name);
+        String lower = name.toLowerCase();
+        if (CaptureSanitizer.isSensitiveHeader(name)) {
+          removedHeaders.add(lower);
           continue;
         }
-        headers.put(name, h.path("value").asText(""));
+        if (CaptureSanitizer.REDACT_VALUE_HEADERS.contains(lower)) {
+          removedHeaders.add(lower);
+          headers.put(lower, CaptureSanitizer.REDACTED);
+          continue;
+        }
+        headers.put(lower, h.path("value").asText(""));
       }
       String body = request.path("postData").path("text").asText("");
-      if (!body.isBlank()) body = sanitizeBody(body, removedFields);
+      if (!body.isBlank()) body = CaptureSanitizer.sanitizeBody(body, removedFields);
       capture.put("body", body);
       JsonNode response = entry.path("response");
       capture.put("status", response.path("status").asInt(0));
       String contentType = response.path("content").path("mimeType").asText("");
       capture.put("contentType", contentType);
       String responseText = response.path("content").path("text").asText("");
-      capture.put("responsePreview", responseText.length() > 8192
-          ? responseText.substring(0, 8192) : responseText);
+      String preview = CaptureSanitizer.sanitizeResponsePreview(
+          responseText, CaptureSanitizer.RESPONSE_PREVIEW_LIMIT);
+      if (!preview.equals(responseText)) {
+        // Record that the preview was scrubbed without leaking what was in it.
+        removedResponseFields.add("responsePreview");
+      }
+      capture.put("responsePreview", preview);
       if (contentType.contains("event-stream")) capture.put("sse", true);
     }
     removed.put("entries", skipped);
     removedHeaders.forEach(removed.putArray("headers")::add);
     removedFields.forEach(removed.putArray("bodyFields")::add);
+    removedQueryParams.forEach(removed.putArray("queryParams")::add);
+    removedResponseFields.forEach(removed.putArray("responseFields")::add);
     out.put("kept", captures.size());
     return out;
-  }
-
-  private static String sanitizeBody(String body, Set<String> removedFields) {
-    try {
-      JsonNode node = JSON.readTree(body);
-      if (!node.isObject()) return body;
-      ObjectNode obj = (ObjectNode) node.deepCopy();
-      scrub(obj, "", removedFields);
-      return obj.toString();
-    } catch (Exception e) {
-      return body; // non-JSON bodies are kept as-is
-    }
-  }
-
-  private static void scrub(JsonNode node, String prefix, Set<String> removed) {
-    if (node instanceof ObjectNode obj) {
-      var it = obj.fields();
-      var names = new java.util.ArrayList<String>();
-      while (it.hasNext()) {
-        var f = it.next();
-        String ptr = prefix + "/" + f.getKey();
-        if (SECRET_FIELD.matcher(f.getKey()).matches()) {
-          removed.add(ptr);
-          names.add(f.getKey());
-        } else {
-          scrub(f.getValue(), ptr, removed);
-        }
-      }
-      names.forEach(obj::remove);
-    } else if (node instanceof ArrayNode arr) {
-      for (int i = 0; i < arr.size(); i++) scrub(arr.get(i), prefix + "/" + i, removed);
-    }
   }
 }

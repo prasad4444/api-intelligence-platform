@@ -93,7 +93,7 @@ public class ScheduleService {
   public void delete(String id, String username) {
     get(id, username);
     db.update("DELETE FROM schedules WHERE id=?", id);
-    db.update("UPDATE schedule_runs SET status='CANCELLED' WHERE schedule_id=? AND status IN ('QUEUED','LEASED')", id);
+    db.update("UPDATE schedule_runs SET status='CANCELLED' WHERE schedule_id=? AND status IN ('QUEUED','LEASED','WAITING_FOR_LOGIN')", id);
   }
 
   public ObjectNode pause(String id, String username) {
@@ -130,8 +130,41 @@ public class ScheduleService {
     if (!ownerId(username).equals(run.path("ownerId").asText())) {
       throw new org.springframework.security.access.AccessDeniedException("Run belongs to another user");
     }
-    db.update("UPDATE schedule_runs SET status='CANCELLED',finished_at=? WHERE id=? AND status IN ('QUEUED','LEASED','FAILED')",
+    db.update("UPDATE schedule_runs SET status='CANCELLED',finished_at=? WHERE id=? AND status IN ('QUEUED','LEASED','FAILED','WAITING_FOR_LOGIN')",
         Instant.now().toString(), runId);
+    return runById(runId);
+  }
+
+  /**
+   * Runs paused for expired credentials (§14/§47, scenario C), owned by
+   * the caller. A run lands here instead of DEAD when its credentials
+   * expire mid-flight (see {@code SchedulerEngine}); the owner reconnects
+   * and resumes it via {@link #resumeWaitingRun} or
+   * {@code SessionManager}.
+   */
+  public List<ObjectNode> waitingRuns(String username) {
+    return db.query("SELECT * FROM schedule_runs WHERE owner_id=? AND status='WAITING_FOR_LOGIN'"
+        + " ORDER BY planned_at DESC LIMIT 100", this::runRow, ownerId(username));
+  }
+
+  /**
+   * Re-queues a run paused for expired credentials. Owner-checked and
+   * status-gated: only a WAITING_FOR_LOGIN run moves, and only back to
+   * QUEUED with a fresh retry budget and a cleared error. This method
+   * never executes anything — {@code SchedulerEngine.execute()} revalidates
+   * owner + connection state at execution time, so a run resumed against
+   * a still-broken connection pauses again instead of failing.
+   */
+  public ObjectNode resumeWaitingRun(String runId, String username) {
+    ObjectNode run = runById(runId);
+    if (run == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Run not found");
+    if (!ownerId(username).equals(run.path("ownerId").asText())) {
+      throw new org.springframework.security.access.AccessDeniedException("Run belongs to another user");
+    }
+    int updated = db.update("UPDATE schedule_runs SET status='QUEUED',attempt=0,next_attempt_at=?,"
+        + "lease_owner=NULL,lease_expires_at=NULL,error='',finished_at=NULL WHERE id=? AND status='WAITING_FOR_LOGIN'",
+        Instant.now().toString(), runId);
+    if (updated == 0) throw new IllegalArgumentException("Run is not waiting for login");
     return runById(runId);
   }
 

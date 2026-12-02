@@ -259,7 +259,11 @@ function RecordsStates({ rows, selected, onSelect, onTest, onReconnect, onDiscon
       </button>
       <Badge tone={row.state === "CONNECTED" ? "green" : row.state === "ERROR" ? "red" : "amber"}>{row.state || "NOT_CONNECTED"}</Badge>
       {row.verifiedIdentity && <span className="muted">{row.verifiedIdentity}</span>}
-      {(row.state === "ERROR" || row.state === "RECONNECT_REQUIRED") && row.lastError && (
+      {(row.state === "ERROR" ||
+        row.state === "SESSION_EXPIRED" ||
+        row.state === "PERMISSION_DENIED" ||
+        row.state === "RECONNECT_REQUIRED") &&
+        row.lastError && (
         <p className="error">{row.lastError}</p>
       )}
       {(row.state === "ERROR" || row.state === "RECONNECT_REQUIRED") && (

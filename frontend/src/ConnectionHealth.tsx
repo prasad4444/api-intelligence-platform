@@ -10,6 +10,31 @@ const HEALTH_LABELS: Record<string, { label: string; tone: string }> = {
   error: { label: "Error", tone: "red" },
   never_tested: { label: "Never tested", tone: "blue" },
   not_testable: { label: "Not testable", tone: "neutral" },
+  disabled: { label: "Disabled", tone: "neutral" },
+};
+
+// §14 detailed connection states, for the per-row state note. The health
+// badge says how urgent it is; the state says what is actually wrong
+// (expired credential vs revoked permission vs unreachable host).
+const STATE_LABELS: Record<string, string> = {
+  NOT_CONFIGURED: "Not configured",
+  CONFIGURING: "Configuring",
+  AUTHENTICATION_REQUIRED: "Authentication required",
+  CONNECTING: "Connecting",
+  CONNECTED: "Connected",
+  DEGRADED: "Degraded",
+  SESSION_EXPIRED: "Session expired",
+  NETWORK_UNAVAILABLE: "Network unavailable",
+  PERMISSION_DENIED: "Permission denied",
+  RATE_LIMITED: "Rate limited",
+  SCHEMA_CHANGED: "Schema changed",
+  RECORDING_REQUIRED: "Recording required",
+  USER_ACTION_REQUIRED: "Action required",
+  DISABLED: "Disabled",
+  ERROR: "Error",
+  // Legacy rows written before the §14 states.
+  NOT_CONNECTED: "Not connected",
+  RECONNECT_REQUIRED: "Session expired",
 };
 
 function relativeTime(iso: string): string {
@@ -67,6 +92,7 @@ export function ConnectionHealth({ setPage }: PageProps) {
   const summary = health?.summary || {};
   const total = summary.total || 0;
   const rows: Row[] = health?.connections || [];
+  const outlook = health?.outlook as Row | undefined;
 
   return (
     <section aria-label="Connection health">
@@ -75,6 +101,12 @@ export function ConnectionHealth({ setPage }: PageProps) {
           Live status of every connection, in one place. Testing and reconnecting reuse the same
           checks as Connection Studio — nothing here changes how connections work.
         </p>
+        {outlook && (
+          <p className={outlook.configured ? "muted" : "error"} role={outlook.configured ? undefined : "alert"}>
+            Outlook Graph mail: {outlook.configured ? "configured" : "not configured"} —{" "}
+            {outlook.detail}
+          </p>
+        )}
         <div className="toolbar">
           <button disabled={!!busy} onClick={() => void run("refresh", async () => {})}>
             <RefreshCw size={14} /> Refresh all
@@ -87,6 +119,7 @@ export function ConnectionHealth({ setPage }: PageProps) {
             <strong>{summary.healthy || 0} healthy</strong> · {summary.attention || 0} need
             attention · {summary.error || 0} in error · {summary.neverTested || 0} never tested ·{" "}
             {summary.notTestable || 0} not testable
+            {summary.disabled ? ` · ${summary.disabled} disabled` : ""}
           </p>
         )}
       </Panel>
@@ -107,6 +140,11 @@ export function ConnectionHealth({ setPage }: PageProps) {
               <div key={row.id} className="record">
                 <strong>{row.name}</strong> · {row.provider} · {row.siteHost}{" "}
                 <Badge tone={info.tone}>{info.label}</Badge>
+                {row.state && row.state !== "CONNECTED" && (
+                  <span className="muted">
+                    State: {STATE_LABELS[row.state] || row.state}
+                  </span>
+                )}
                 {row.verifiedIdentity && (
                   <span className="muted">{row.verifiedIdentity}</span>
                 )}

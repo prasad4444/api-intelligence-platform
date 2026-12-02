@@ -21,9 +21,16 @@ public class ConnectionService {
     "jira", "github", "github-copilot", "copilot", "devin", "stylus", "friday",
     "openai", "anthropic", "azure", "ollama", "custom", "splunk", "confluence"
   );
-  public static final Set<String> STATES = Set.of(
-    "NOT_CONNECTED", "CONNECTED", "RECONNECT_REQUIRED", "ERROR"
-  );
+  /**
+   * Canonical connection states (§14). See {@link ConnectionState}: the
+   * pre-2.0 four-state model ({@code NOT_CONNECTED}, {@code CONNECTED},
+   * {@code RECONNECT_REQUIRED}, {@code ERROR}) could not distinguish an
+   * expired credential from a revoked permission from a dead network.
+   * Legacy rows still carry the old names; {@link ConnectionState#fromStored}
+   * maps them forward on read. This set is what
+   * {@code GET /api/connections/providers} reports.
+   */
+  public static final Set<String> STATES = ConnectionState.ALL;
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   private org.springframework.context.ApplicationEventPublisher publisher;
@@ -34,6 +41,50 @@ public class ConnectionService {
   private final IntegrationService integrations;
   private final ApprovedHosts approved;
   private final AuditService audit;
+
+  /**
+   * Atlassian OAuth verifiers, resolved lazily: {@code JiraService} and
+   * {@code ConfluenceService} both depend on this service, so eager
+   * injection would create a circular reference at startup.
+   */
+  private com.apiintel.jira.JiraService jiraVerifier;
+  private com.apiintel.confluence.ConfluenceService confluenceVerifier;
+
+  /**
+   * Splunk verifier, resolved lazily for the same reason:
+   * {@code SplunkService} depends on this service (owner checks +
+   * {@code runtimeConfig}), so eager injection would create a circular
+   * reference at startup. D9: Splunk verify previously had no live call —
+   * it marked the connection CONNECTED with the site host as the identity.
+   */
+  private com.apiintel.splunk.SplunkService splunkVerifier;
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setAtlassianVerifierProvider(
+      org.springframework.beans.factory.ObjectProvider<com.apiintel.jira.JiraService> jira,
+      org.springframework.beans.factory.ObjectProvider<com.apiintel.confluence.ConfluenceService> confluence) {
+    this.jiraVerifier = jira == null ? null : jira.getIfAvailable();
+    this.confluenceVerifier = confluence == null ? null : confluence.getIfAvailable();
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setSplunkVerifierProvider(
+      org.springframework.beans.factory.ObjectProvider<com.apiintel.splunk.SplunkService> splunk) {
+    this.splunkVerifier = splunk == null ? null : splunk.getIfAvailable();
+  }
+
+  /** Test hook: wire the Atlassian OAuth verifiers directly when services are built by hand. */
+  public void setAtlassianVerifiers(
+      com.apiintel.jira.JiraService jira,
+      com.apiintel.confluence.ConfluenceService confluence) {
+    this.jiraVerifier = jira;
+    this.confluenceVerifier = confluence;
+  }
+
+  /** Test hook: wire the Splunk verifier directly when services are built by hand. */
+  public void setSplunkVerifier(com.apiintel.splunk.SplunkService splunk) {
+    this.splunkVerifier = splunk;
+  }
 
   public ConnectionService(
     RecordStore store,
@@ -117,7 +168,7 @@ public class ConnectionService {
         connection.put("ownerId", ownerId);
         connection.put("owner", username);
         connection.put("provider", provider);
-        connection.put("state", "NOT_CONNECTED");
+        connection.put("state", "NOT_CONFIGURED");
         connection.put("enabled", true);
         connection.putArray("allowedRoles").add("ADMIN").add("DEVELOPER").add("TESTER");
       }
@@ -131,7 +182,7 @@ public class ConnectionService {
       "headerName", "clientId", "tokenPath", "scope", "organizationId", "workspaceId", "model",
       "tenant", "cloudId", "replayMode", "modelsBaseUrl", "authorizeUrl", "tokenUrl", "resourcesUrl", "apiBase",
       "copilotStream", "pollIntervalMs", "maxPolls", "oauthApp",
-      "chatPath", "aiChatEnabled", "aiMethod", "aiProbePath", "aiResponseFormat", "aiResponsePointer",
+      "chatPath", "aiChatEnabled", "aiMethod", "aiBodyFormat", "aiProbePath", "aiResponseFormat", "aiResponsePointer",
       "aiRequiresApproval", "testGenerationEnabled", "aiRequestTemplate",
       "deployment", "splunkApp", "splunkOwner", "defaultTimezone", "webUrl", "apiVersion",
       "correlationPath", "environmentId");
@@ -164,7 +215,10 @@ public class ConnectionService {
     if (baseUrl.isBlank()) throw new IllegalArgumentException("Enter the provider base URL");
     normalizeGithub(connection);
     connection.put("siteHost", siteHostFromBase(connection.path("baseUrl").asText()));
-    approved.approve(connection.path("baseUrl").asText());
+    // ADR-01 (F-SEC-01): connecting NEVER approves the host. A private base
+    // URL is rejected later, at verify()/call time, by
+    // ApprovedHosts.validateConnectorBase unless an administrator approved
+    // it first via POST /api/admin/private-hosts.
     String credential = input.path("credential").asText("");
     connection = store.save("connections", connection, username);
     if (!credential.isBlank()) {
@@ -180,7 +234,7 @@ public class ConnectionService {
       connection = store.save("connections", connection, username);
     }
     if (!connection.path("hasCredential").asBoolean() && !"NONE".equals(connection.path("authType").asText("NONE"))) {
-      connection.put("state", "NOT_CONNECTED");
+      connection.put("state", "NOT_CONFIGURED");
       connection.put("verifiedIdentity", "");
       connection.put("lastError", "");
       var saved = redact(store.save("connections", connection, username));
@@ -208,8 +262,17 @@ public class ConnectionService {
       String verifiedScopes = null;
       switch (provider) {
         case "jira" -> {
-          var profile = integrations.call(runtime, "GET", jiraApi(runtime) + "/myself", null, username);
-          identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
+          // D1: OAuth connections verify through the provider runtime
+          // (fresh token + api.atlassian.com route + Authorization header).
+          // The old path sent an unauthenticated GET to the site URL, so a
+          // healthy OAuth connection always came back RECONNECT_REQUIRED.
+          if (jiraVerifier != null && jiraVerifier.oauth(connection)) {
+            var profile = jiraVerifier.verifyIdentity(connection, username);
+            identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
+          } else {
+            var profile = integrations.call(runtime, "GET", jiraApi(runtime) + "/myself", null, username);
+            identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
+          }
         }
         case "github" -> {
           var result = integrations.callWithHeaders(runtime, "GET", "/user", null, username);
@@ -219,8 +282,35 @@ public class ConnectionService {
           if (scopes != null && !scopes.isBlank()) verifiedScopes = scopes.trim();
         }
         case "confluence" -> {
-          var profile = integrations.call(runtime, "GET", "/rest/api/user/current", null, username);
-          identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
+          // D1, same as Jira above: OAuth goes through the provider runtime.
+          if (confluenceVerifier != null && confluenceVerifier.oauth(connection)) {
+            var profile = confluenceVerifier.verifyIdentity(connection, username);
+            identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
+          } else {
+            var profile = integrations.call(runtime, "GET", "/rest/api/user/current", null, username);
+            identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
+          }
+        }
+        case "splunk" -> {
+          // D9: Splunk verify used to mark CONNECTED with the site host as
+          // the identity without any live call, so a saved-but-broken Splunk
+          // configuration showed a green badge in Connection Studio while
+          // Health correctly reported it not_testable. The probe is a real
+          // GET /services/server/info (via SplunkService.detectVersion,
+          // which already performs it for report runs) — a 401 surfaces as
+          // SPLUNK_AUTH and classifies to SESSION_EXPIRED below, a bad
+          // host to NETWORK_UNAVAILABLE. Without a Splunk verifier wired
+          // (hand-built services in tests), fall back to the old
+          // no-live-call behaviour rather than failing the verify.
+          if (splunkVerifier != null) {
+            var info = splunkVerifier.detectVersion(connection);
+            String version = info.path("version").asText("").trim();
+            identity = version.isBlank() ? "Splunk" : "Splunk " + version;
+            String apiVersion = info.path("apiVersion").asText("");
+            if (!apiVersion.isBlank()) connection.put("apiVersion", apiVersion);
+          } else {
+            identity = runtime.path("siteHost").asText(provider);
+          }
         }
         case "github-copilot", "copilot", "devin", "stylus", "friday", "openai", "anthropic", "azure", "ollama", "custom" -> {
           if (runtime.path("aiChatEnabled").asBoolean() || Set.of("openai", "anthropic", "azure", "ollama", "friday").contains(provider)) {
@@ -252,10 +342,11 @@ public class ConnectionService {
       connection.put("enabled", true);
     } catch (IllegalArgumentException e) {
       String message = e.getMessage() == null ? "Connection failed" : e.getMessage();
-      boolean reconnect = message.toLowerCase(Locale.ROOT).contains("401")
-        || message.toLowerCase(Locale.ROOT).contains("expired")
-        || message.toLowerCase(Locale.ROOT).contains("reconnect");
-      connection.put("state", reconnect ? "RECONNECT_REQUIRED" : "ERROR");
+      // §14: classify the failure instead of the old 401-vs-everything-else
+      // split. A 401/expired credential is SESSION_EXPIRED (re-auth fixes
+      // it); a 403 is PERMISSION_DENIED; a 429 is RATE_LIMITED; an
+      // unreachable host is NETWORK_UNAVAILABLE; anything else is ERROR.
+      connection.put("state", ConnectionState.classifyFailure(message).name());
       connection.put("lastError", message);
       connection.put("verifiedIdentity", "");
       connection.put("verifiedScopes", "");
@@ -265,10 +356,13 @@ public class ConnectionService {
       // verify() never throws out without persisting state + lastError:
       // anything that is not a provider error (store, guard, coding error)
       // is recorded as ERROR instead of leaving a stale state behind.
+      // Provider failures that arrive as RuntimeExceptions (Splunk probe
+      // SPLUNK_AUTH, refresh failures) are classified the same way, so a
+      // Splunk 401 is SESSION_EXPIRED, not a generic ERROR.
       String message = e.getMessage() == null || e.getMessage().isBlank()
         ? "Verification failed (" + e.getClass().getSimpleName() + ")"
         : "Verification failed: " + e.getMessage();
-      connection.put("state", "ERROR");
+      connection.put("state", ConnectionState.classifyFailure(message).name());
       connection.put("lastError", message);
       connection.put("verifiedIdentity", "");
       connection.put("verifiedScopes", "");
@@ -282,7 +376,7 @@ public class ConnectionService {
     try {
       var current = store.get("connections", id);
       for (String f : List.of("state", "verifiedIdentity", "lastError", "enabled",
-          "lastTestedAt", "lastTestedStatus", "verifiedScopes")) {
+          "lastTestedAt", "lastTestedStatus", "verifiedScopes", "apiVersion")) {
         if (connection.has(f)) current.set(f, connection.get(f));
       }
       connection = current;
@@ -304,7 +398,7 @@ public class ConnectionService {
       } catch (RuntimeException ignored) {
       }
     }
-    connection.put("state", "NOT_CONNECTED");
+    connection.put("state", "DISABLED");
     connection.put("verifiedIdentity", "");
     connection.put("hasCredential", false);
     connection.put("hasSession", false);
@@ -383,7 +477,7 @@ public class ConnectionService {
 
   public ObjectNode runtimeConfig(ObjectNode connection) {
     boolean usable = connection.path("hasCredential").asBoolean()
-      || Set.of("CONNECTED", "ERROR", "RECONNECT_REQUIRED").contains(connection.path("state").asText())
+      || ConnectionState.USABLE_FOR_CALLS.contains(connection.path("state").asText())
       || "NONE".equals(connection.path("authType").asText("NONE"));
     if (!usable) {
       throw new IllegalArgumentException("Connect your own account before using this provider");
@@ -433,11 +527,40 @@ public class ConnectionService {
     }
   }
 
-  public void markReconnect(String id, String username, String message) {
+  /**
+   * Marks a connection SESSION_EXPIRED: the credential/session is no longer
+   * accepted (401, refresh failure, token expiry). The scheduler treats this
+   * as a pause-for-reauth condition (see {@code SessionManager}), never as
+   * a failure — the owner reconnects and resumes the paused work.
+   */
+  public void markSessionExpired(String id, String username, String message) {
     var connection = getOwned(id, username);
-    connection.put("state", "RECONNECT_REQUIRED");
+    connection.put("state", "SESSION_EXPIRED");
     connection.put("lastError", message);
     store.save("connections", connection, username);
+  }
+
+  /** Marks a connection PERMISSION_DENIED: the credential works (403). */
+  public void markPermissionDenied(String id, String username, String message) {
+    var connection = getOwned(id, username);
+    connection.put("state", "PERMISSION_DENIED");
+    connection.put("lastError", message);
+    store.save("connections", connection, username);
+  }
+
+  /**
+   * Legacy alias for {@link #markSessionExpired}: every pre-2.0 caller
+   * (replay, discovery, report runs) used this name for the expired-
+   * credential path, and the old state it wrote was RECONNECT_REQUIRED.
+   * Kept so those callers keep compiling; new code calls
+   * {@code markSessionExpired} (or {@code markPermissionDenied} for 403)
+   * directly.
+   *
+   * @deprecated Use {@link #markSessionExpired(String, String, String)}.
+   */
+  @Deprecated
+  public void markReconnect(String id, String username, String message) {
+    markSessionExpired(id, username, message);
   }
 
   private void hardDeleteRow(ObjectNode connection, String username) {
@@ -570,7 +693,7 @@ public class ConnectionService {
     for (String field : List.of(
       "provider", "baseUrl", "authType", "headerName", "jiraDeployment", "clientId", "tokenPath",
       "scope", "organizationId", "workspaceId", "model", "chatPath", "aiChatEnabled", "aiMethod",
-      "aiProbePath", "aiResponseFormat", "aiResponsePointer", "aiRequiresApproval",
+      "aiBodyFormat", "aiProbePath", "aiResponseFormat", "aiResponsePointer", "aiRequiresApproval",
       "testGenerationEnabled", "aiRequestTemplate"
     )) {
       if (definition.has(field) && !definition.path(field).isMissingNode()) {

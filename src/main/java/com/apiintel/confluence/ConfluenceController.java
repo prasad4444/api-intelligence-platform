@@ -47,4 +47,23 @@ public class ConfluenceController {
   public JsonNode spaces(@PathVariable String connectionId, Principal principal) {
     return confluence.listSpaces(connectionId, principal.getName());
   }
+
+  /**
+   * Accessible-resources sites for a Confluence site picker (D15). The
+   * list is shared with Jira — see {@code ConfluenceService.listSites}.
+   */
+  @GetMapping("/api/confluence/{connectionId}/sites")
+  public JsonNode sites(@PathVariable String connectionId, Principal principal) {
+    return confluence.listSites(connectionId, principal.getName());
+  }
+
+  /**
+   * Chooses the Confluence Cloud site for this connection. Validates
+   * against the shared accessible-resources list when one is stored.
+   */
+  @PostMapping("/api/confluence/{connectionId}/site")
+  public ObjectNode selectSite(@PathVariable String connectionId,
+      @RequestBody ObjectNode body, Principal principal) {
+    return confluence.selectSite(connectionId, body.path("cloudId").asText(""), principal.getName());
+  }
 }

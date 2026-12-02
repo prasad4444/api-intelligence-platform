@@ -68,8 +68,11 @@ class ConfluenceServiceTest {
     when(guard.validate(anyString())).thenAnswer(a -> java.net.URI.create(a.getArgument(0)));
     var approved = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
     integrations = new IntegrationService(store, vault, guard, approved, "http://localhost:18080");
-    connections = new ConnectionService(store, vault, users, integrations, approved);
     audit = mock(AuditService.class);
+    // Pre-existing compile break at HEAD (PR #21 era): ConnectionService
+    // has only the 6-arg constructor (AuditService is required), but this
+    // test called a 5-arg constructor. Fixed here so mvn verify compiles.
+    connections = new ConnectionService(store, vault, users, integrations, approved, audit);
     var refresher = new TokenRefresher(store, vault, approved);
     confluence = new ConfluenceService(store, connections, integrations, refresher, audit);
     SecurityContextHolder.getContext().setAuthentication(

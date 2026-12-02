@@ -4,6 +4,8 @@ import com.apiintel.activity.ActivityLog;
 import com.apiintel.integrations.ApprovedHosts;
 import com.apiintel.integrations.ConnectionService;
 import com.apiintel.integrations.IntegrationService;
+import com.apiintel.policy.PolicyService;
+import com.apiintel.security.CaptureSanitizer;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -47,10 +49,44 @@ public class StudioService {
   private final ApprovedHosts approved;
   private final ActivityLog activity;
   private final Path profileRoot;
-  private final ExecutorService executor = Executors.newCachedThreadPool();
+  /**
+   * D8: the old unbounded cached thread pool could grow without limit.
+   * The pool is now sized to the browser cap — opening more browsers than
+   * this is impossible because {@link #start} acquires a browser slot
+   * first, so queued open tasks stay bounded too.
+   */
+  private final ExecutorService executor =
+      Executors.newFixedThreadPool(BrowserSessionLimits.DEFAULT_MAX_BROWSERS_TOTAL);
   private final Map<String, BrowserLauncher.BrowserHandle> handles = new ConcurrentHashMap<>();
   private final Map<String, Sinks.Many<ObjectNode>> buses = new ConcurrentHashMap<>();
+  /** Session ids currently holding a studio + browser slot, mapped to their owner (for idempotent release). */
+  private final Map<String, String> slotOwners = new ConcurrentHashMap<>();
   private BrowserLauncher launcher;
+
+  /**
+   * Policy modes (§55). Optional injection following the launcher pattern
+   * below: when Spring does not supply one, the permissive default means
+   * no modes are active and behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
+  /**
+   * Concurrency bounds (D8). Optional injection following the policy
+   * pattern: when Spring does not supply one, the defaults bound studio
+   * sessions per user and browsers globally. See
+   * {@link BrowserSessionLimits}.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private BrowserSessionLimits limits = BrowserSessionLimits.defaults();
+
+  public void limits(BrowserSessionLimits limits) {
+    this.limits = limits;
+  }
 
   public StudioService(RecordStore store, Vault vault, ConnectionService connections,
       IntegrationService integrations, ApprovedHosts approved, ActivityLog activity,
@@ -71,27 +107,104 @@ public class StudioService {
   }
 
   public ObjectNode start(ObjectNode input, String username) {
-    var connection = connections.getOwned(input.path("connectionId").asText(), username);
-    String url = input.path("url").asText(connection.path("baseUrl").asText()).trim();
-    if (url.isBlank()) throw new IllegalArgumentException("Enter a studio URL");
-    URI uri = URI.create(url);
-    approved.enforce(url, connection);
-    String ownerId = connection.path("ownerId").asText();
-    var session = store.parse("{}");
-    session.put("owner", username).put("ownerId", ownerId);
-    session.put("connectionId", connection.path("id").asText());
-    session.put("studio", true);
-    session.put("url", uri.toString());
-    session.put("status", "OPENING");
-    session.put("startedAt", Instant.now().toString());
-    session.putArray("captures");
-    session.putArray("actions");
-    session = store.save("discovery-sessions", session, username);
-    String sessionId = session.path("id").asText();
-    buses.put(sessionId, Sinks.many().multicast().onBackpressureBuffer());
-    final var open = session;
-    executor.submit(() -> openBrowser(open, connection.deepCopy()));
-    return open;
+    // Policy mode (§55): refuse before any session is created or browser launched.
+    policies.requireBrowserAutomationAllowed();
+    // Idle cleanup / crash recovery (D8): reap this user's stale sessions
+    // first, so a crashed or abandoned browser frees its slot.
+    reapStaleSessions(username);
+    // Concurrency bound (D8): fail fast with 429 when the user already
+    // holds the maximum studio sessions or browsers — before any session
+    // row is created or browser launched. Nested acquisition so a failure
+    // acquiring the browser slot still releases the studio slot.
+    limits.acquireStudio(username);
+    try {
+      limits.acquireBrowser(username);
+    } catch (RuntimeException e) {
+      limits.releaseStudio(username);
+      throw e;
+    }
+    String sessionId = "";
+    try {
+      var connection = connections.getOwned(input.path("connectionId").asText(), username);
+      String url = input.path("url").asText(connection.path("baseUrl").asText()).trim();
+      if (url.isBlank()) throw new IllegalArgumentException("Enter a studio URL");
+      URI uri = URI.create(url);
+      approved.enforce(url, connection);
+      String ownerId = connection.path("ownerId").asText();
+      var session = store.parse("{}");
+      session.put("owner", username).put("ownerId", ownerId);
+      session.put("connectionId", connection.path("id").asText());
+      session.put("studio", true);
+      session.put("url", uri.toString());
+      session.put("status", "OPENING");
+      session.put("startedAt", Instant.now().toString());
+      session.putArray("captures");
+      session.putArray("actions");
+      session = store.save("discovery-sessions", session, username);
+      sessionId = session.path("id").asText();
+      slotOwners.put(sessionId, username);
+      buses.put(sessionId, Sinks.many().multicast().onBackpressureBuffer());
+      final var open = session;
+      executor.submit(() -> openBrowser(open, connection.deepCopy()));
+      return open;
+    } catch (RuntimeException e) {
+      // Nothing was opened yet (or the open task was never submitted):
+      // release the slots acquired above exactly once.
+      slotOwners.remove(sessionId);
+      limits.releaseBrowser(username);
+      limits.releaseStudio(username);
+      throw e;
+    }
+  }
+
+  /**
+   * Idle cleanup + crash recovery (D8, bounded to one user).
+   *
+   * <p>A studio session is stale when it is not terminal, has no live
+   * browser handle in this process (the browser crashed, or the server
+   * restarted and the in-memory handle is gone), and started longer than
+   * the idle bound ago. Stale sessions are closed and marked CANCELLED
+   * with {@code cancelReason=idle-timeout}, which also releases their
+   * studio + browser slots. Sessions with a live handle are never reaped
+   * — the user may be mid-sign-in. Runs on every {@link #start} for the
+   * starting user only; a failed reap never blocks starting.
+   */
+  public void reapStaleSessions(String username) {
+    try {
+      var cutoff = Instant.now().minus(java.time.Duration.ofMinutes(limits.studioIdleMinutes()));
+      for (var session : store.list("discovery-sessions")) {
+        if (!session.path("studio").asBoolean(false)) continue;
+        if (!username.equals(session.path("owner").asText())) continue;
+        String status = session.path("status").asText("");
+        if (!java.util.Set.of("OPENING", "WAITING_FOR_SIGN_IN", "READY", "RECORDING").contains(status)) continue;
+        String sessionId = session.path("id").asText("");
+        if (sessionId.isBlank() || handles.containsKey(sessionId)) continue;
+        Instant started;
+        try {
+          started = Instant.parse(session.path("startedAt").asText(""));
+        } catch (RuntimeException e) {
+          continue;
+        }
+        if (started.isAfter(cutoff)) continue;
+        close(sessionId);
+        try {
+          var stale = store.get("discovery-sessions", sessionId);
+          stale.put("status", "CANCELLED").put("cancelReason", "idle-timeout");
+          store.save("discovery-sessions", stale, username);
+        } catch (RuntimeException ignored) {
+        }
+      }
+    } catch (RuntimeException ignored) {
+      // Reaping is best-effort; starting must not fail because of it.
+    }
+  }
+
+  /** Releases the studio + browser slots held by a session, once. */
+  private void releaseSlots(String sessionId) {
+    String owner = slotOwners.remove(sessionId);
+    if (owner == null) return;
+    limits.releaseBrowser(owner);
+    limits.releaseStudio(owner);
   }
 
   private void openBrowser(ObjectNode session, ObjectNode connection) {
@@ -118,18 +231,25 @@ public class StudioService {
       emit(ownerId, connection.path("id").asText(), sessionId, "BROWSER_OPENED", "Studio browser opened");
       emit(ownerId, connection.path("id").asText(), sessionId, "WAITING_FOR_SIGN_IN", "Complete sign-in in the browser window");
     } catch (Exception e) {
+      // The browser never opened: release the slots acquired by start()
+      // so a failed launch does not permanently consume a browser.
+      releaseSlots(sessionId);
       update(sessionId, username, s -> s.put("status", "ERROR").put("error", e.getMessage() == null ? "Studio failed" : e.getMessage()));
       emit(ownerId, connection.path("id").asText(), sessionId, "ERROR", e.getMessage() == null ? "Studio failed" : e.getMessage());
     }
   }
 
   private void onCapture(String sessionId, String connectionId, String ownerId, String username, ObjectNode capture) {
+    // Persistence boundary (D2): vault the raw body/cookie at capture time
+    // and store only vault references plus a scrubbed preview — the session
+    // row (and the SSE state broadcast of it) never holds a raw secret.
+    var sanitized = CaptureSanitizer.storeCapture(capture, vault, ownerId, connectionId);
     update(sessionId, username, s -> {
       var captures = (com.fasterxml.jackson.databind.node.ArrayNode) s.path("captures");
-      if (captures.size() < com.apiintel.integrations.DiscoveryService.MAX_CAPTURES) captures.add(capture);
+      if (captures.size() < com.apiintel.integrations.DiscoveryService.MAX_CAPTURES) captures.add(sanitized);
     });
     emit(ownerId, connectionId, sessionId, "REQUEST_CAPTURED",
-      capture.path("method").asText() + " " + capture.path("url").asText());
+      capture.path("method").asText() + " " + CaptureSanitizer.scrubUrl(capture.path("url").asText()));
   }
 
   private void onAction(String sessionId, String username, ObjectNode action) {
@@ -137,7 +257,9 @@ public class StudioService {
   }
 
   public ObjectNode get(String sessionId, String username) {
-    return owned(sessionId, username);
+    // Read-side redaction (D2/D18 defence in depth): rows written before
+    // sanitization may still hold raw values on disk; never serve them.
+    return CaptureSanitizer.redactStoredRecord(owned(sessionId, username));
   }
 
   public List<ObjectNode> listForConnection(String connectionId, String username) {
@@ -146,6 +268,7 @@ public class StudioService {
       .filter(s -> s.path("studio").asBoolean(false))
       .filter(s -> connectionId.equals(s.path("connectionId").asText()))
       .filter(s -> connection.path("ownerId").asText().equals(s.path("ownerId").asText()))
+      .map(CaptureSanitizer::redactStoredRecord)
       .toList();
   }
 
@@ -204,7 +327,7 @@ public class StudioService {
     var session = owned(sessionId, username);
     String marker = input.path("promptMarker").asText(session.path("promptMarker").asText(""));
     List<ObjectNode> captures = new java.util.ArrayList<>();
-    session.path("captures").forEach(c -> captures.add((ObjectNode) c));
+    session.path("captures").forEach(c -> captures.add(CaptureSanitizer.redactStoredRecord((ObjectNode) c)));
     var inferred = ConnectorInference.infer(captures, marker);
     update(sessionId, username, s -> s.set("inferred", inferred));
     emit(session.path("ownerId").asText(), session.path("connectionId").asText(), sessionId,
@@ -221,7 +344,7 @@ public class StudioService {
   /** Run inference over supplied captures (HAR import or manual) with evidence. */
   public ObjectNode inferCaptures(ObjectNode input, String username) {
     java.util.List<ObjectNode> captures = new java.util.ArrayList<>();
-    input.path("captures").forEach(c -> captures.add((ObjectNode) c));
+    input.path("captures").forEach(c -> captures.add(CaptureSanitizer.redactStoredRecord((ObjectNode) c)));
     if (captures.size() > com.apiintel.integrations.DiscoveryService.MAX_CAPTURES) {
       throw new IllegalArgumentException("Too many captures");
     }
@@ -236,6 +359,20 @@ public class StudioService {
     var config = input.has("config") && input.path("config").isObject()
       ? input.path("config") : session.path("inferred");
     if (!config.isObject()) throw new IllegalArgumentException("Run inference or provide a connector config first");
+
+    // D4: reject credential-bearing templates BEFORE anything is saved.
+    // Inference already scrubs its own output; this gate catches
+    // user-supplied configs and anything the scrubber could not classify.
+    // The old guard (AiChat.checkTemplate) ran only inside testAi/chat —
+    // after the template was already stored — and matched exact credential
+    // field names only. This gate also catches live-secret-looking values
+    // under innocent names (authToken, sid, ...) and secret query params.
+    var templateSecrets = CaptureSanitizer.findTemplateSecrets((ObjectNode) config);
+    if (!templateSecrets.isEmpty()) {
+      throw new IllegalArgumentException(
+          "Connector template contains credential material — keep credentials in authentication settings, "
+              + "separate from the request template: " + String.join(", ", templateSecrets));
+    }
 
     // Every LOW-confidence inferred field must be explicitly confirmed.
     var inferred = session.path("inferred");
@@ -420,6 +557,8 @@ public class StudioService {
       } catch (Exception ignored) {
       }
     }
+    // Closing the browser frees the studio + browser slots (D8).
+    releaseSlots(sessionId);
   }
 
   private void deleteRecursively(Path dir) {

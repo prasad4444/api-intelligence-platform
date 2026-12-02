@@ -22,6 +22,7 @@ import {
   MonitorSmartphone,
   Gauge,
   HeartPulse,
+  Stethoscope,
   Bell,
   BookOpen,
   Star,
@@ -77,6 +78,7 @@ import {
 } from "./pages";
 import { ConnectionStudio } from "./ConnectionStudio";
 import { ConnectionHealth } from "./ConnectionHealth";
+import { NetworkDiagnostics } from "./NetworkDiagnostics";
 import { KnowledgeTab, Monitoring } from "./Monitoring";
 import { ChatPanel } from "./Chat";
 
@@ -168,6 +170,7 @@ const NAV_GROUPS: { studio: string; pages: { key: string; Icon: IconType }[] }[]
       { key: "Connection Studio", Icon: MonitorSmartphone },
       { key: "Integration Hub", Icon: PlugZap },
       { key: "Connection Health", Icon: HeartPulse },
+      { key: "Network Diagnostics", Icon: Stethoscope },
     ],
   },
   { studio: "Administration", pages: [{ key: "Admin", Icon: Settings }] },
@@ -218,6 +221,8 @@ const descriptions: Record<string, string> = {
   "Connection Studio":
     "Pair your own apps, record flows and activate chat connectors.",
   "Connection Health": "Every connection's live status, in one place.",
+  "Network Diagnostics":
+    "What is actually blocked on this network — browser, proxy, CA, reachability — and which policy modes are active.",
   Monitoring:
     "Compare over time, schedule reports, alert on what matters, investigate with AI.",
   Knowledge: "Search past resolutions, incidents and chats — with sources.",
@@ -236,6 +241,7 @@ const pageKinds: Record<string, string[]> = {
   "Integration Hub": ["integrations", "events", "connections"],
   "Connection Studio": ["connections", "environments", "specs"],
   "Connection Health": ["connections"],
+  "Network Diagnostics": [],
   Monitoring: ["connections"],
   GitHub: ["integrations", "connections"],
   Knowledge: [],
@@ -1006,6 +1012,8 @@ export default function App() {
             <ConnectionStudio {...props} />
           ) : page === "Connection Health" ? (
             <ConnectionHealth {...props} />
+          ) : page === "Network Diagnostics" ? (
+            <NetworkDiagnostics {...props} />
           ) : page === "Monitoring" ? (
             <Monitoring {...props} />
           ) : page === "Knowledge" ? (

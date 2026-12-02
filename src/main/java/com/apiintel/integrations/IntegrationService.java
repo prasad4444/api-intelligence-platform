@@ -3,6 +3,7 @@ package com.apiintel.integrations;
 import com.apiintel.network.NetworkGuard;
 import com.apiintel.diagnostics.ApiRequestLog;
 import com.apiintel.diagnostics.OutboundLog;
+import com.apiintel.policy.PolicyService;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.*;
@@ -38,6 +39,18 @@ public class IntegrationService {
 
   @org.springframework.beans.factory.annotation.Autowired(required=false)
   private WindowsAuthTransport windows;
+  /**
+   * Policy modes (§55). Optional injection following the {@code windows}
+   * pattern above: when Spring does not supply one, the permissive default
+   * means no modes are active and behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
   private final RecordStore store;
   private final Vault vault;
   private final NetworkGuard guard;
@@ -71,6 +84,10 @@ public class IntegrationService {
   }
 
   public JsonNode chat(ObjectNode c, String prompt, String actor) {
+    // Policy mode (§55): this is the choke point for every AI provider call
+    // (AI Tools sends, AI drafts, the template chat adapter). Refuse before
+    // any outbound call.
+    policies.requireExternalAiAllowed(c);
     String provider = c.path("provider").asText();
     if (prompt.length() > 180000) throw new IllegalArgumentException("Contract context is too large. Select a smaller scope");
     if (prompt.isBlank()) throw new IllegalArgumentException("Enter a prompt");
@@ -207,14 +224,16 @@ public class IntegrationService {
         c.path("jiraEmail").asText().isBlank())) {
       throw new IllegalArgumentException("Enter the Atlassian account email for a Jira or Confluence Cloud API token");
     }
-    approved.approve(c.path("baseUrl").asText());
+    // ADR-01 (F-SEC-01): saving a central connector NEVER approves its
+    // host. A private base URL is rejected by target()/validateConnectorBase
+    // below unless an administrator approved it first via the admin-only,
+    // audited private-host action (POST /api/admin/private-hosts).
     return store.save("integrations", c, actor);
   }
 
   private URI target(ObjectNode c, String path) {
     if (c.path("authType").asText().equals("WINDOWS")) {
       if (windows == null) throw new IllegalArgumentException("Windows authentication transport is unavailable");
-      approved.approve(c.path("baseUrl").asText());
       windows.validate(c, URI.create(c.path("baseUrl").asText()));
       return approved.join(c, path);
     }
@@ -341,7 +360,10 @@ public class IntegrationService {
 
   ObjectNode proposeAi(ObjectNode config, String prompt, String actor) {
     String id = config.path("id").asText();
-    if (!config.path("aiChatEnabled").asBoolean() || !config.path("aiRequiresApproval").asBoolean()) {
+    // Policy mode (§55): MANUAL_APPROVAL_REQUIRED forces the proposal path
+    // even for endpoints that do not set aiRequiresApproval themselves.
+    if (!config.path("aiChatEnabled").asBoolean()
+        || (!config.path("aiRequiresApproval").asBoolean() && !policies.manualApprovalRequired())) {
       throw new IllegalArgumentException("Configure this endpoint to require approval");
     }
     var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -356,6 +378,8 @@ public class IntegrationService {
   }
 
   public JsonNode testAi(ObjectNode c, String actor) {
+    // Policy mode (§55): a provider test is still a provider call.
+    policies.requireExternalAiAllowed(c);
     String probe = c.path("aiProbePath").asText();
     if (!probe.isBlank()) {
       AiChat.validatePath(c, "aiProbePath");
@@ -724,7 +748,7 @@ public class IntegrationService {
       throw new IllegalArgumentException("Connection owner changed; request a new approval");
     }
     String state = config.path("state").asText("");
-    if (!state.isBlank() && Set.of("NOT_CONNECTED", "RECONNECT_REQUIRED").contains(state)) {
+    if (!state.isBlank() && com.apiintel.integrations.ConnectionState.BLOCKS_APPROVAL_EXECUTION.contains(state)) {
       throw new IllegalArgumentException("Reconnect required before executing this approval");
     }
   }
