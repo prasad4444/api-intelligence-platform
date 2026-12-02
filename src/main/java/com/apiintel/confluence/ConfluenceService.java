@@ -192,6 +192,8 @@ public class ConfluenceService {
    * Jira equivalent; the {@code /wiki} segment is the route Atlassian
    * documents for Confluence Cloud via 3LO — pinned by a WireMock fixture
    * test, still awaiting its first live-tenant confirmation (D15).
+   * documents for Confluence Cloud via 3LO and is still awaiting its first
+   * live-tenant confirmation (D15).
    */
   public JsonNode verifyIdentity(ObjectNode connection, String username) {
     var runtime = oauthRuntime(connection, username);

@@ -1,6 +1,7 @@
 package com.apiintel.studio;
 
 import com.apiintel.config.BrowserLaunchSettings;
+import com.apiintel.security.CaptureSanitizer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.Files;
@@ -25,6 +26,14 @@ import org.springframework.stereotype.Component;
  * the sandbox can be blocked — see README "Chromium inside a company
  * network". A launch failure names the likely cause and the setting to
  * change instead of surfacing the raw Playwright error alone.
+ *
+ * <p>Captures are sanitized at the source ({@link CaptureSanitizer}):
+ * sensitive headers are dropped (CSRF values redacted), the URL query and
+ * the response preview are scrubbed before the capture leaves this class.
+ * The request body and the cookie header are left untouched here on
+ * purpose — {@code StudioService.onCapture} vaults the faithful originals
+ * at capture time and stores only vault references, so replay keeps
+ * working while the SQLite row never holds a raw secret.
  *
  * <p>Installed Chrome is the primary path: when {@code BROWSER_EXECUTABLE_PATH}
  * or {@code BROWSER_CHANNEL} is configured, the platform launches that Chrome
@@ -105,6 +114,11 @@ public class PlaywrightBrowserLauncher implements BrowserLauncher {
           }
         } catch (Exception ignored) {
         }
+        // Sanitize before the capture leaves the browser callback: drop
+        // sensitive headers, scrub the URL query and the response preview.
+        // Body/cookie stay raw in memory only — StudioService.onCapture
+        // vaults them at capture time and stores only vault references.
+        CaptureSanitizer.sanitizeCaptureInPlace(capture);
         request.onCapture().accept(capture);
       } catch (RuntimeException ignored) {
       }
