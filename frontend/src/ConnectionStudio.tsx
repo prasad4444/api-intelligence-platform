@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  CheckCircle2, Chrome, Info, MousePointerClick, Play, Plus, RefreshCw,
-  ShieldAlert, Square, Unplug, Wand2,
+  CheckCircle2, Chrome, Info, Loader2, MousePointerClick, Play, Plus,
+  RefreshCw, ShieldAlert, Square, Unplug, Wand2, X,
 } from "lucide-react";
 import {
   del, post, request, pretty,
@@ -62,6 +62,21 @@ const EVENT_TONES: Record<string, string> = {
   CONNECTOR_VALIDATED: "green", REFRESH_ATTEMPTED: "amber", REFRESH_SUCCEEDED: "green",
   USER_ACTION_REQUIRED: "amber", CANCELLED: "amber", ERROR: "red", DISCONNECTED: "red",
 };
+
+/** Feed-style relative time ("just now", "5m ago"); unparseable values pass through unchanged. */
+export function timeAgo(value: string): string {
+  const then = Date.parse(value);
+  if (Number.isNaN(then)) return value;
+  const seconds = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes + "m ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + "h ago";
+  const days = Math.floor(hours / 24);
+  if (days < 7) return days + "d ago";
+  return new Date(then).toLocaleDateString();
+}
 
 function methodOf(connection: Row): string {
   if (connection.authType === "OAUTH") return "oauth";
@@ -204,7 +219,7 @@ function AddApp({ onCreated }: { onCreated: (id: string) => void }) {
         {!["oauth", "entra", "browser"].includes(method) &&
           <Field label="Credential"><input type="password" value={credential} onChange={e => setCredential(e.target.value)} placeholder="Token or API key" /></Field>}
         <button className="primary" disabled={busy || !baseUrl} onClick={() => void connect()}>
-          {busy ? "Connecting…" : "Connect"}
+          {busy ? <><Loader2 size={15} className="spin" /> Connecting…</> : "Connect"}
         </button>
       </div>
       {requirement && (
@@ -303,10 +318,10 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
             <button disabled={!!busy} onClick={() => act("test", async () => {
               const result = await post("/connections/" + connection.id + "/test", { confirmSyntheticPrompt: true });
               setNotice("Test: " + (result.state || "done") + (result.lastError ? " · " + result.lastError : ""));
-            })}><Play size={14} /> Test</button>
+            })}>{busy === "test" ? <Loader2 size={14} className="spin" /> : <Play size={14} />} Test</button>
             <button disabled={!!busy} onClick={() => act("reconnect", async () => {
               await post("/connections/" + connection.id + "/reconnect", { id: connection.id });
-            })}><RefreshCw size={14} /> Reconnect</button>
+            })}>{busy === "reconnect" ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Reconnect</button>
             <button disabled={!!busy} onClick={() => {
               if (window.confirm("Disconnect " + connection.name + "? Stored credentials, sessions and captures are deleted.")) {
                 void act("disconnect", async () => { await del("/connections/" + connection.id); setSession(undefined); });
@@ -327,7 +342,9 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
               })}>Select site</button>
             </div>
           )}
-          {notice && <p className="muted">{notice}</p>}
+          {notice && <p className="muted notice-inline fade-up">{notice}
+            <button aria-label="Dismiss" onClick={() => setNotice("")}><X size={13} /></button>
+          </p>}
           {connection.lastError && <p className="error">{connection.lastError}</p>}
         </Panel>
 
@@ -352,7 +369,7 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
               });
               setSession(started);
               watch(started.id);
-            })}><Chrome size={15} /> Open browser</button>
+            })}>{busy === "open" ? <Loader2 size={15} className="spin" /> : <Chrome size={15} />} Open browser</button>
           )}
           {session && <>
             <ol className="studio-stepper" aria-label="Pairing progress">
@@ -388,7 +405,7 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
                   const result = await post("/studio/sessions/" + session.id + "/infer", { promptMarker: marker });
                   setInferred(result);
                   setConfig(result);
-                })}><Wand2 size={15} /> Infer connector</button>
+                })}>{busy === "infer" ? <Loader2 size={15} className="spin" /> : <Wand2 size={15} />} Infer connector</button>
               )}
               {status !== "VALIDATED" && (
                 <button disabled={!!busy} onClick={() => act("cancel", async () => {
@@ -464,10 +481,10 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
         <Panel title="Activity">
           <ol className="timeline">
             {timeline.map(event => (
-              <li key={event.id}>
+              <li key={event.id} className={"tone-" + (EVENT_TONES[event.type] || "blue")}>
                 <Badge tone={EVENT_TONES[event.type] || "blue"}>{event.type.replace(/_/g, " ")}</Badge>
                 <span>{event.message}</span>
-                <small className="muted">{event.created_at}</small>
+                <time title={event.created_at}>{timeAgo(event.created_at)}</time>
               </li>
             ))}
             {!timeline.length && <p className="muted">No activity yet.</p>}
@@ -514,7 +531,7 @@ function ConnectorReview({ config, onChange, onValidate, busy }: {
           catch { set("steps", e.target.value); }
         }} />
       </Field>
-      <button className="primary" disabled={!!busy} onClick={onValidate}><CheckCircle2 size={15} /> Validate & activate</button>
+      <button className="primary" disabled={!!busy} onClick={onValidate}>{busy === "validate" ? <Loader2 size={15} className="spin" /> : <CheckCircle2 size={15} />} Validate & activate</button>
     </div>
   );
 }

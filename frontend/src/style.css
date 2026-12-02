@@ -2,17 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 :root {
-  font-family:
-    Inter,
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  font-family: var(--font-sans);
   color: #283348;
   background: #f6f8fc;
   font-synthesis: none;
+  /* Type scale — one system stack, no webfont download. Inter renders when
+     installed locally; otherwise the platform falls back to the OS font. */
+  --font-sans:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Menlo,
+    Consolas, "Liberation Mono", monospace;
   --bg: #f6f8fc;
   --panel: #fff;
   --border: #e6eaf1;
@@ -27,6 +28,10 @@
 body {
   margin: 0;
   font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 .dark {
   --bg: #101624;
@@ -61,13 +66,20 @@ button,
   font-weight: 550;
   white-space: nowrap;
   transition:
-    background 0.15s,
-    transform 0.15s;
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.12s ease;
 }
 button:hover,
 .button:hover {
   background: var(--soft);
   border-color: #bdb8f0;
+}
+button:active:not(:disabled),
+.button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
 }
 button:disabled {
   opacity: 0.45;
@@ -100,17 +112,22 @@ p {
 h1 {
   font-size: 30px;
   font-weight: 720;
+  line-height: 1.15;
   letter-spacing: -1px;
   color: var(--text);
+  text-wrap: balance;
 }
 h2 {
   font-size: 22px;
   font-weight: 650;
+  line-height: 1.25;
   letter-spacing: -0.5px;
+  text-wrap: balance;
 }
 h3 {
   font-size: 14px;
   font-weight: 650;
+  line-height: 1.4;
 }
 small {
   font-size: 11px;
@@ -130,6 +147,14 @@ select {
   color: var(--text);
   padding: 10px 12px;
   max-width: 100%;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--accent);
 }
 input:not([type="checkbox"]),
 textarea {
@@ -730,7 +755,7 @@ tr:last-child td {
   justify-content: space-between;
 }
 .code {
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.7;
 }
@@ -1548,3 +1573,400 @@ tr.low-confidence td { background: color-mix(in srgb, var(--red) 7%, transparent
   padding: 0 3px; font-family: monospace; font-size: .92em; border: none; cursor: pointer; }
 li.unread { border-left: 3px solid var(--accent); padding-left: 8px; }
 .capability-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+
+/* ================================================================
+   UI SHARPNESS — social-app-grade interaction layer.
+   Presentation only: no layout, route, data-flow, or label changes.
+   Every page inherits this through the shared classes below, so the
+   whole platform gets one coherent visual language.
+   ================================================================ */
+
+/* Motion primitives. */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes shimmer {
+  to { transform: translateX(100%); }
+}
+@keyframes typingDot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+@keyframes pulseDot {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.fade-up { animation: fadeUp 0.25s ease both; }
+
+/* Page enter: panels and heroes arrive instead of popping in. */
+.panel { animation: fadeUp 0.25s ease both; }
+.hero { animation: fadeUp 0.3s ease both; }
+
+/* Missing badge tones — "blue" and "amber" were used by the Activity
+   feed, chat Streaming chip, and provider tabs but had no CSS, so they
+   silently fell back to neutral grey. */
+.badge.blue {
+  background: #e9f1ff;
+  color: #2d69a7;
+}
+.badge.amber {
+  background: #fff4d4;
+  color: #976800;
+}
+.dark .badge.blue {
+  background: #1d2f4d;
+  color: #8fb8ea;
+}
+.dark .badge.amber {
+  background: #483e26;
+  color: #ebce7b;
+}
+.badge {
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+/* Cards lift on hover — dashboard stats, connectors, kanban stories. */
+.stats-grid .panel,
+.connector-grid .panel,
+.story-card {
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+.stats-grid .panel:hover,
+.connector-grid .panel:hover,
+.story-card:hover {
+  transform: translateY(-2px);
+  border-color: #cfc8f2;
+  box-shadow: 0 8px 24px #5b50df14;
+}
+.dark .stats-grid .panel:hover,
+.dark .connector-grid .panel:hover,
+.dark .story-card:hover {
+  border-color: #4a4480;
+  box-shadow: 0 8px 24px #00000055;
+}
+
+/* Numbers read cleanly: tabular figures never jitter as they change. */
+.stat-value,
+.score,
+.delivery-columns strong,
+.usage-summary strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Navigation, tabs, and lists respond instead of jumping. */
+nav button,
+.tabs button,
+.utility-tabs button,
+.ai-provider-tabs button,
+.ep-detail-tabs button,
+.command-palette > button,
+.command-results > button,
+.attention-list > button,
+.evidence-list button,
+.chat-conversation,
+.request-item,
+.history-item,
+.action-list button {
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.12s ease;
+}
+nav button:active:not(:disabled),
+.tabs button:active:not(:disabled),
+.command-palette > button:active:not(:disabled),
+.chat-conversation:active {
+  transform: scale(0.985);
+}
+.action-list button:hover,
+.request-item:hover,
+.history-item:hover {
+  background: var(--soft);
+}
+.chat-conversation:hover {
+  border-color: #cfc8f2;
+}
+
+/* Tables: rows highlight on hover so dense lists stay scannable. */
+tbody tr {
+  transition: background 0.12s ease;
+}
+tbody tr:hover {
+  background: var(--soft);
+}
+.capture-table tbody tr:hover {
+  background: var(--soft);
+}
+
+/* Progress and charts animate to their value instead of snapping. */
+.progress i {
+  transition: width 0.5s ease;
+}
+.trend-chart i {
+  transition: height 0.5s ease;
+}
+
+/* Modals and the command palette pop in; backdrops fade. */
+.modal-backdrop {
+  animation: fadeUp 0.18s ease both;
+}
+.modal,
+.command-palette {
+  animation: popIn 0.2s ease both;
+}
+
+/* Notices and errors arrive with motion and can be dismissed. */
+.notice,
+.error,
+.info-banner {
+  animation: fadeUp 0.2s ease both;
+}
+.notice-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.notice-inline button {
+  margin-left: auto;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+}
+
+/* Empty states: softer, centered, with a gentle entrance. */
+.empty {
+  animation: fadeUp 0.25s ease both;
+}
+.empty svg {
+  opacity: 0.55;
+}
+
+/* Skeleton loaders — shimmering stand-ins instead of blank waits. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, #ffffffa6, transparent);
+  animation: shimmer 1.4s infinite;
+}
+.dark .skeleton::after {
+  background: linear-gradient(90deg, transparent, #ffffff1f, transparent);
+}
+.loading-shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--bg);
+}
+.loading-sidebar {
+  width: 248px;
+  flex: 0 0 auto;
+  background: #131c30;
+  padding: 28px 17px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.loading-sidebar .skeleton {
+  background: #1d2940;
+  border-color: #2b3851;
+  height: 38px;
+}
+.loading-sidebar .skeleton:first-child {
+  height: 40px;
+  width: 70%;
+  margin-bottom: 18px;
+}
+.loading-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0 34px 20px;
+}
+.loading-topbar {
+  height: 73px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.loading-page {
+  max-width: 1700px;
+  margin: auto;
+  padding-top: 33px;
+  display: grid;
+  gap: 20px;
+}
+.loading-title {
+  height: 34px;
+  width: 320px;
+  max-width: 70%;
+}
+.loading-hero {
+  height: 246px;
+}
+.loading-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.loading-stat {
+  height: 110px;
+}
+.loading-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  padding: 22px 0;
+}
+
+/* Typing indicator — three bouncing dots while the assistant streams. */
+.typing-dots {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 0;
+}
+.typing-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: typingDot 1.2s infinite;
+}
+.typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Chat: messages slide in, the thread scrolls smoothly. */
+.chat-thread {
+  scroll-behavior: smooth;
+}
+.chat-thread .chat-message {
+  animation: fadeUp 0.25s ease both;
+}
+.chat-bubble {
+  transition: box-shadow 0.15s ease;
+}
+.chat-message.user .chat-bubble {
+  box-shadow: 0 2px 10px #5b50df2e;
+}
+
+/* Connection Studio: the pairing stepper's current step pulses. */
+.studio-stepper li {
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease;
+}
+.studio-stepper li.current {
+  animation: pulseDot 1.6s infinite;
+}
+.studio-stepper li.done {
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+/* Activity feed — card entries with a status spine, relative time,
+   and a hover state, instead of plain bordered rows. */
+.studio-timeline .timeline {
+  gap: 8px;
+}
+.studio-timeline .timeline li {
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: 9px;
+  background: var(--panel);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+.studio-timeline .timeline li:hover {
+  border-color: #cfc8f2;
+  box-shadow: 0 4px 14px #5b50df12;
+  transform: translateY(-1px);
+}
+.studio-timeline .timeline li.tone-green {
+  border-left-color: #3a8a67;
+}
+.studio-timeline .timeline li.tone-red {
+  border-left-color: #bd684e;
+}
+.studio-timeline .timeline li.tone-amber {
+  border-left-color: #976800;
+}
+.studio-timeline .timeline li.tone-blue {
+  border-left-color: #2d69a7;
+}
+.studio-timeline .timeline li.tone-purple {
+  border-left-color: #7166cd;
+}
+.studio-timeline .timeline li time {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Provider tabs: the active app tab reads as selected at a glance. */
+.ai-provider-tabs button[aria-selected="true"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Toasts — floating confirmations for quick actions. */
+.toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: grid;
+  gap: 8px;
+  z-index: 100;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px #1f2e4d26;
+  padding: 11px 14px;
+  font-size: 12px;
+  animation: toastIn 0.22s ease both;
+}
+.toast.success {
+  border-left-color: #3a8a67;
+}
+.toast.error {
+  border-left-color: #bd684e;
+}

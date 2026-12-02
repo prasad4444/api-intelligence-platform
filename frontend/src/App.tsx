@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { request, post, save, resetCsrf, pretty, type Row } from "./api";
 import { listOperations } from "./endpoint-model";
-import { Badge, Panel, Editor, Records, Field } from "./components";
+import { Badge, Panel, Editor, Records, Field, Skeleton } from "./components";
 import {
   Workspace,
   Client,
@@ -207,8 +207,31 @@ export default function App() {
   }
   if (checking)
     return (
-      <div className="login">
-        <Activity className="spin" /> Loading workspace…
+      <div className="loading-shell" role="status" aria-label="Loading workspace">
+        <div className="loading-sidebar" aria-hidden="true">
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </div>
+        <div className="loading-main">
+          <Skeleton className="loading-topbar" />
+          <div className="loading-page">
+            <Skeleton className="loading-title" />
+            <Skeleton className="loading-hero" />
+            <div className="loading-stats" aria-hidden="true">
+              <Skeleton className="loading-stat" />
+              <Skeleton className="loading-stat" />
+              <Skeleton className="loading-stat" />
+              <Skeleton className="loading-stat" />
+            </div>
+          </div>
+          <p className="muted loading-caption">
+            <Activity className="spin" size={14} /> Loading workspace…
+          </p>
+        </div>
       </div>
     );
   if (!user) return <Login onLogin={setUser} />;
