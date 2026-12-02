@@ -41,6 +41,7 @@ class ConnectionHealthTest {
   RecordStore store;
   Vault vault;
   PlatformUserService users;
+  ApprovedHosts approved;
   IntegrationService integrations;
   ConnectionService connections;
   ConnectionHealthService health;
@@ -67,7 +68,7 @@ class ConnectionHealthTest {
     users.create("alice", "alice-password-1", "Alice", List.of("DEVELOPER"), true);
     var guard = mock(NetworkGuard.class);
     when(guard.validate(anyString())).thenAnswer(a -> java.net.URI.create(a.getArgument(0)));
-    var approved = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
+    approved = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
     integrations = new IntegrationService(store, vault, guard, approved, "http://localhost:18080");
     var audit = mock(AuditService.class);
     connections = new ConnectionService(store, vault, users, integrations, approved, audit);
@@ -119,9 +120,9 @@ class ConnectionHealthTest {
     var summary = result.path("summary");
     assertEquals(3, summary.path("total").asInt());
     assertEquals(1, summary.path("healthy").asInt());
-    assertEquals(1, summary.path("error").asInt());
+    assertEquals(0, summary.path("error").asInt());
     assertEquals(1, summary.path("neverTested").asInt());
-    assertEquals(0, summary.path("attention").asInt());
+    assertEquals(1, summary.path("attention").asInt());
     assertEquals(0, summary.path("notTestable").asInt());
 
     // store.list orders by updated_at DESC, so find rows by name.
@@ -134,7 +135,10 @@ class ConnectionHealthTest {
     assertEquals("Working. Test again any time to re-check.", github.path("suggestion").asText());
 
     var jira = byName(rows, "My Jira");
-    assertEquals("error", jira.path("health").asText());
+    // A 403 is PERMISSION_DENIED (§14), which is attention — the
+    // credentials work, the account lacks access — not a generic error.
+    assertEquals("PERMISSION_DENIED", jira.path("state").asText());
+    assertEquals("attention", jira.path("health").asText());
     assertTrue(jira.path("lastError").asText().contains("403"), jira.path("lastError").asText());
     assertTrue(jira.path("lastError").asText().contains("does not have access to Jira"),
       jira.path("lastError").asText());
@@ -163,29 +167,38 @@ class ConnectionHealthTest {
     var result = health.health("alice");
     var row = result.path("connections").get(0);
     assertEquals("attention", row.path("health").asText());
-    assertEquals("RECONNECT_REQUIRED", row.path("state").asText());
+    assertEquals("SESSION_EXPIRED", row.path("state").asText());
     assertTrue(row.path("suggestion").asText().contains("fresh API token"),
       row.path("suggestion").asText());
     assertFalse(result.toString().contains("jira-token-stale"), result.toString());
   }
 
   @Test
-  void providerWithoutLiveTestIsNotTestableNotHealthy() {
-    // Splunk verify marks CONNECTED without a live provider call, so the
-    // dashboard must not report it as healthy.
+  void splunkWithLiveProbeIsTestableAndHealthy() {
+    // D9: Splunk verify now probes GET /services/server/info, so a Splunk
+    // connection that answers the probe is testable and healthy — it is
+    // no longer reported not_testable with a green CONNECTED badge.
+    // (The probe itself is covered in SplunkVerifyTest; this pins the
+    // Health mapping. This test wires its own Splunk verifier because
+    // ConnectionHealthService is constructed by hand here.)
+    server.stubFor(get(urlPathEqualTo("/services/server/info"))
+      .withQueryParam("output_mode", equalTo("json"))
+      .willReturn(okJson("{\"entry\":[{\"content\":{\"version\":\"9.2.1\"}}]}")));
+    var splunk = new com.apiintel.splunk.SplunkService(store, connections, users,
+      vault, new com.apiintel.splunk.SplunkClient(vault, approved));
+    connections.setSplunkVerifier(splunk);
     var saved = connections.connect(store.parse("{}")
       .put("provider", "splunk").put("name", "Splunk").put("baseUrl", server.baseUrl())
-      .put("authType", "NONE"), "alice");
+      .put("authType", "SPLUNK_TOKEN").put("credential", "splunk-token-1"), "alice");
     assertEquals("CONNECTED", saved.path("state").asText());
+    assertEquals("Splunk 9.2.1", saved.path("verifiedIdentity").asText());
 
     var result = health.health("alice");
     var row = result.path("connections").get(0);
-    assertEquals("not_testable", row.path("health").asText());
-    assertFalse(row.path("testable").asBoolean());
-    assertTrue(row.path("suggestion").asText().contains("no live test"),
-      row.path("suggestion").asText());
-    assertEquals(1, result.path("summary").path("notTestable").asInt());
-    assertEquals(0, result.path("summary").path("healthy").asInt());
+    assertEquals("healthy", row.path("health").asText());
+    assertTrue(row.path("testable").asBoolean());
+    assertEquals(1, result.path("summary").path("healthy").asInt());
+    assertEquals(0, result.path("summary").path("notTestable").asInt());
   }
 
   @Test
@@ -195,5 +208,67 @@ class ConnectionHealthTest {
     assertEquals(1, result.path("summary").path("total").asInt());
     assertEquals(1, result.path("summary").path("healthy").asInt());
     assertEquals("healthy", result.path("connections").get(0).path("health").asText());
+  }
+
+  @Test
+  void outlookIndicatorIsVisibleWhenGraphUnconfigured() {
+    // Graph is platform-level config, not a connection: an unconfigured
+    // Graph must be visible on the dashboard, not silent.
+    var outlook = mock(com.apiintel.notify.OutlookGraphMailService.class);
+    when(outlook.configured()).thenReturn(false);
+    health.setOutlookForTest(outlook);
+    var result = health.health("alice");
+    assertFalse(result.path("outlook").path("configured").asBoolean());
+    assertTrue(result.path("outlook").path("detail").asText().contains("not configured"),
+      result.path("outlook").path("detail").asText());
+  }
+
+  @Test
+  void outlookIndicatorReportsConfigured() {
+    var outlook = mock(com.apiintel.notify.OutlookGraphMailService.class);
+    when(outlook.configured()).thenReturn(true);
+    health.setOutlookForTest(outlook);
+    var result = health.health("alice");
+    assertTrue(result.path("outlook").path("configured").asBoolean());
+    assertTrue(result.path("outlook").path("detail").asText().contains("configured"),
+      result.path("outlook").path("detail").asText());
+  }
+
+  @Test
+  void disconnectedConnectionIsDisabledNotError() {
+    connectGithub("ghp-classic-pat");
+    String id = connections.listMine("alice").get(0).path("id").asText();
+    connections.disconnect(id, "alice");
+
+    var result = health.health("alice");
+    var row = result.path("connections").get(0);
+    assertEquals("DISABLED", row.path("state").asText());
+    assertEquals("disabled", row.path("health").asText());
+    assertEquals(1, result.path("summary").path("disabled").asInt());
+    assertEquals(0, result.path("summary").path("error").asInt());
+    assertTrue(row.path("suggestion").asText().contains("Reconnect in Connection Studio"),
+      row.path("suggestion").asText());
+  }
+
+  @Test
+  void legacyReconnectRequiredRowMapsToSessionExpired() {
+    // Rows written before this change still carry RECONNECT_REQUIRED;
+    // Health maps them forward so history never renders as unknown.
+    var row = store.parse("{}")
+      .put("provider", "jira").put("name", "Old Jira").put("baseUrl", server.baseUrl())
+      .put("state", "RECONNECT_REQUIRED").put("lastTestedAt", java.time.Instant.now().toString())
+      .put("lastError", "Provider returned HTTP 401.");
+    // Seed directly: listMine reads the caller's rows from the store.
+    var owner = users.requireUsername("alice");
+    row.put("ownerId", String.valueOf(owner.get("id")));
+    row.put("owner", "alice");
+    store.save("connections", row, "alice");
+
+    var result = health.health("alice");
+    var entry = result.path("connections").get(0);
+    assertEquals("RECONNECT_REQUIRED", entry.path("state").asText(), "stored state is not rewritten");
+    assertEquals("attention", entry.path("health").asText());
+    assertTrue(entry.path("suggestion").asText().contains("fresh API token"),
+      entry.path("suggestion").asText());
   }
 }

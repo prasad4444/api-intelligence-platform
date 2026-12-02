@@ -18,7 +18,12 @@ vi.mock("./api", async (importOriginal) => ({
 import { ConnectionHealth } from "./ConnectionHealth";
 
 const fixture: Row = {
-  summary: { total: 3, healthy: 1, attention: 0, error: 1, neverTested: 1, notTestable: 0 },
+  summary: { total: 4, healthy: 1, attention: 2, error: 0, neverTested: 1, notTestable: 0, disabled: 0 },
+  outlook: {
+    configured: false,
+    detail:
+      "Outlook Graph mail is not configured (OUTLOOK_CLIENT_ID / OUTLOOK_CLIENT_SECRET / OUTLOOK_REFRESH_TOKEN missing) — password reset emails and Graph mail will not send.",
+  },
   connections: [
     {
       id: "c1", provider: "github", name: "Github", siteHost: "api.github.com",
@@ -29,17 +34,24 @@ const fixture: Row = {
     },
     {
       id: "c2", provider: "jira", name: "My Jira", siteHost: "a.atlassian.net",
-      state: "ERROR", health: "error", testable: true, verifiedIdentity: "",
-      lastTestedAt: new Date(Date.now() - 60000).toISOString(), lastTestedStatus: "ERROR",
+      state: "PERMISSION_DENIED", health: "attention", testable: true, verifiedIdentity: "",
+      lastTestedAt: new Date(Date.now() - 60000).toISOString(), lastTestedStatus: "PERMISSION_DENIED",
       lastError: "Provider returned HTTP 403: The user does not have access to Jira on this site.",
       suggestion:
         "The credentials work, but the account lacks access — check the account has access to this site, then test again.",
     },
     {
       id: "c3", provider: "github", name: "Github 2", siteHost: "api.github.com",
-      state: "NOT_CONNECTED", health: "never_tested", testable: true, verifiedIdentity: "",
+      state: "NOT_CONFIGURED", health: "never_tested", testable: true, verifiedIdentity: "",
       lastTestedAt: "", lastTestedStatus: "", lastError: "",
       suggestion: "No credential stored. Add a credential in Connection Studio, then test the connection.",
+    },
+    {
+      id: "c4", provider: "splunk", name: "Splunk", siteHost: "splunk.example.com",
+      state: "SESSION_EXPIRED", health: "attention", testable: true, verifiedIdentity: "",
+      lastTestedAt: new Date(Date.now() - 60000).toISOString(), lastTestedStatus: "SESSION_EXPIRED",
+      lastError: "Verification failed: Splunk authentication failed (reconnect required)",
+      suggestion: "The Splunk credentials were rejected. Reconnect with a fresh token or username and password.",
     },
   ],
 };
@@ -62,17 +74,32 @@ afterEach(cleanup);
 describe("ConnectionHealth", () => {
   it("renders the summary counts and one card per connection", async () => {
     render(<ConnectionHealth {...props} />);
-    expect(await screen.findByText(/3 connections/)).toBeInTheDocument();
+    expect(await screen.findByText(/4 connections/)).toBeInTheDocument();
     expect(screen.getByText("Github")).toBeInTheDocument();
     expect(screen.getByText("My Jira")).toBeInTheDocument();
+    expect(screen.getByText("Splunk")).toBeInTheDocument();
     expect(screen.getByText("Healthy")).toBeInTheDocument();
-    expect(screen.getByText("Error")).toBeInTheDocument();
     expect(screen.getByText("Never tested")).toBeInTheDocument();
+    expect(screen.getAllByText("Needs attention")).toHaveLength(2);
     expect(screen.getByText(/does not have access to Jira/)).toBeInTheDocument();
     expect(screen.getByText(/lacks access/)).toBeInTheDocument();
     expect(screen.getByText(/No credential stored/)).toBeInTheDocument();
     expect(screen.getByText("octo-cat")).toBeInTheDocument();
     expect(screen.getByText(/repo, read:user/)).toBeInTheDocument();
+  });
+
+  it("shows the detailed §14 state next to the health badge", async () => {
+    render(<ConnectionHealth {...props} />);
+    expect(await screen.findByText(/State: Session expired/)).toBeInTheDocument();
+    expect(screen.getByText(/State: Permission denied/)).toBeInTheDocument();
+    expect(screen.getByText(/State: Not configured/)).toBeInTheDocument();
+    expect(screen.getByText(/Splunk credentials were rejected/)).toBeInTheDocument();
+  });
+
+  it("shows the Outlook Graph indicator when Graph is unconfigured", async () => {
+    render(<ConnectionHealth {...props} />);
+    expect(await screen.findByText(/Outlook Graph mail: not configured/)).toBeInTheDocument();
+    expect(screen.getByText(/password reset emails and Graph mail will not send/)).toBeInTheDocument();
   });
 
   it("tests a connection and reloads the health view", async () => {

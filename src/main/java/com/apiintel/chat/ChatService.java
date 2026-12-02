@@ -371,8 +371,13 @@ public class ChatService {
           error -> {
             var chatError = ChatSupport.error(error);
             int status = ChatSupport.statusOf(error.getMessage() == null ? "" : error.getMessage());
-            if (status == 401 || status == 403) {
-              connections.markReconnect(targetConnectionId, username, error.getMessage());
+            // §14: a 401 in chat is an expired session, a 403 is a
+            // permission problem — mark the precise state so Connection
+            // Health says what to do instead of a generic reconnect flag.
+            if (status == 401) {
+              connections.markSessionExpired(targetConnectionId, username, error.getMessage());
+            } else if (status == 403) {
+              connections.markPermissionDenied(targetConnectionId, username, error.getMessage());
             }
             taskMeta.set("error", chatError.data());
             finishMessage(assistantMessageId, text.toString(), "error", taskMeta);

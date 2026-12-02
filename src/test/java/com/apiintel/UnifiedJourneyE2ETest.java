@@ -337,7 +337,7 @@ class UnifiedJourneyE2ETest {
         "/api/discovery/requests/" + savedCap2.path("id").asText() + "/replay", "{}");
       assertEquals("RECONNECT_REQUIRED", failed.path("error").path("code").asText());
       var reconnected = alice.call("GET", "/api/connections/" + aliceConnectionId, null);
-      assertEquals("RECONNECT_REQUIRED", reconnected.path("state").asText());
+      assertEquals("SESSION_EXPIRED", reconnected.path("state").asText());
 
       // Cross-user isolation.
       assertEquals(404, bob.raw("GET", "/api/chat/conversations/" + conversationId + "/messages", null).statusCode());

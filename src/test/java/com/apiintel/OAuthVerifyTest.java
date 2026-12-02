@@ -165,7 +165,7 @@ class OAuthVerifyTest {
   }
 
   @Test
-  void oauthVerifyWithBadTokenIsReconnectRequired() {
+  void oauthVerifyWithBadTokenIsSessionExpired() {
     server.stubFor(get(urlEqualTo("/ex/jira/test-cloud-id/rest/api/3/myself"))
       .withHeader("Authorization", equalTo("Bearer oauth-access-token"))
       .willReturn(aResponse().withStatus(401).withBody("{\"error\":\"invalid_token\"}")));
@@ -174,8 +174,8 @@ class OAuthVerifyTest {
     var verified = connections.verify(connection.path("id").asText(), "alice", false);
 
     // The 401 is real this time (the request was authenticated): the token
-    // is genuinely bad, so RECONNECT_REQUIRED is the correct state.
-    assertEquals("RECONNECT_REQUIRED", verified.path("state").asText());
+    // is genuinely bad, so SESSION_EXPIRED is the correct state.
+    assertEquals("SESSION_EXPIRED", verified.path("state").asText());
     assertTrue(verified.path("lastError").asText().contains("401"), verified.path("lastError").asText());
     server.verify(getRequestedFor(urlEqualTo("/ex/jira/test-cloud-id/rest/api/3/myself"))
       .withHeader("Authorization", equalTo("Bearer oauth-access-token")));

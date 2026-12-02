@@ -737,7 +737,7 @@ class UnifiedChatStudioTest {
     var error = fevents.stream().filter(e -> "error".equals(e.event())).findFirst();
     assertTrue(error.isPresent(), () -> fevents.toString());
     assertEquals("RECONNECT", error.get().data().path("action").asText());
-    assertEquals("RECONNECT_REQUIRED",
+    assertEquals("SESSION_EXPIRED",
       connections.getOwned(ai.path("id").asText(), "alice").path("state").asText());
   }
 

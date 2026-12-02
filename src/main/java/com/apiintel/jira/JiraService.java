@@ -211,7 +211,7 @@ public class JiraService implements IntegrationService.PersonalConnectionExecuto
     try {
       refresher.ensureFresh(connection, username);
     } catch (RuntimeException e) {
-      connections.markReconnect(connection.path("id").asText(), username, "Reconnect required");
+      connections.markSessionExpired(connection.path("id").asText(), username, "Reconnect required");
       throw e;
     }
     var runtime = connections.runtimeConfig(connection);

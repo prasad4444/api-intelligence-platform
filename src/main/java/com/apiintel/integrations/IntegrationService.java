@@ -748,7 +748,7 @@ public class IntegrationService {
       throw new IllegalArgumentException("Connection owner changed; request a new approval");
     }
     String state = config.path("state").asText("");
-    if (!state.isBlank() && Set.of("NOT_CONNECTED", "RECONNECT_REQUIRED").contains(state)) {
+    if (!state.isBlank() && com.apiintel.integrations.ConnectionState.BLOCKS_APPROVAL_EXECUTION.contains(state)) {
       throw new IllegalArgumentException("Reconnect required before executing this approval");
     }
   }

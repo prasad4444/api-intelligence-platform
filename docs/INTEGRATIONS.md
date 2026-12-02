@@ -1,6 +1,6 @@
 # Integration recipes
 
-All provider keys live in Integration Hub. They are separate from platform login credentials. Give tokens only the scopes necessary for intended operations. Saving or connecting a connector automatically approves its `baseUrl` host; `INTEGRATION_HOSTS` is an optional bootstrap list only.
+All provider keys live in Integration Hub. They are separate from platform login credentials. Give tokens only the scopes necessary for intended operations. Saving or connecting a connector does NOT approve its `baseUrl` host (ADR-01, F-SEC-01): a private host needs a separate admin-only, audited approval (`POST /api/admin/private-hosts`) or a listing in `INTEGRATION_HOSTS` / `integration-private-hosts`; `INTEGRATION_HOSTS` is an optional bootstrap list only.
 
 ## Optional Windows authentication
 
@@ -10,27 +10,21 @@ Each connector can select WINDOWS independently, with Negotiate or NTLM and eith
 
 Preset base URL: `https://api.devin.ai`; auth: Bearer; secret: `devin-token`; organization ID: your Devin organization. Choose allowed workspace roles and enable the connection. In the action console, select this connection.
 
-Read sessions:
+The platform implements the **Devin v1 API** (`DevinAdapter`: `POST /v1/sessions`, follow-up `POST /v1/sessions/{id}/message`, poll `GET /v1/session/{id}` until a terminal state — `finished` / `blocked` / `stopped` / `expired`). See `docs/adr/ADR-02-devin-api-version.md` for why v1 is pinned: the v1 adapter is implemented and fixture-tested, and no live Devin v3 tenant has been available to verify a v3 rewrite against. A Devin v3 account will fail against the v1 adapter — v3 migration is a follow-up gated on a live v3 account, not a silent switch.
 
-```text
-/v3/organizations/YOUR_ORG_ID/sessions
-```
-
-Propose a task:
+Start a session:
 
 ```json
 {
   "method": "POST",
-  "path": "/v3/organizations/YOUR_ORG_ID/sessions",
+  "path": "/v1/sessions",
   "body": {
-    "prompt": "Review the provided API contract and propose test improvements. Do not merge changes.",
-    "max_acu_limit": 2,
-    "title": "API contract review"
+    "prompt": "Review the provided API contract and propose test improvements. Do not merge changes."
   }
 }
 ```
 
-Inspect the exact payload, approve in the queue and execute. Query the returned session through the read console. Costs and available API scopes depend on the provider account. Current recipe follows [Devin v3 Create Session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions); legacy v1 keys/endpoints are not interchangeable with v3.
+Inspect the exact payload, approve in the queue and execute. Query the returned session through the read console (`GET /v1/session/{id}`). Costs and available API scopes depend on the provider account.
 
 ## GitHub
 

@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -204,12 +205,26 @@ public class SchedulerEngine {
     } catch (RuntimeException e) {
       boolean expired = System.currentTimeMillis() - start > deadline;
       String code = expired ? "DEADLINE_EXCEEDED" : codeOf(e);
-      if (("SPLUNK_AUTH".equals(code) || "CREDENTIALS_EXPIRED".equals(code)
-          || "ACCESS_REVOKED".equals(code)) && notify != null) {
-        notify.notifyOnce(runRow.path("ownerId").asText(),
-            "schedule-credential|" + schedule.path("id").asText(),
-            "Schedule credentials expired", "Schedule " + schedule.path("id").asText()
-            + " failed: reconnect the connection.");
+      if (!expired && isCredentialExpiry(code, e)) {
+        // Scenario C (§14/§47): expired credentials are a human-fixable
+        // condition, not a failure. Pause the run for re-authentication
+        // (WAITING_FOR_LOGIN) instead of burning the retry budget and
+        // marking it DEAD — a run that needs its owner to sign in again
+        // must never look like a broken schedule. The owner is notified
+        // once (same dedupe key as before), and resumes the run from
+        // SessionManager after reconnecting; execute() revalidates owner
+        // + connection state at execution time, so a resume against a
+        // still-broken connection pauses again instead of failing.
+        if (notify != null) {
+          notify.notifyOnce(runRow.path("ownerId").asText(),
+              "schedule-credential|" + schedule.path("id").asText(),
+              "Schedule credentials expired", "Schedule " + schedule.path("id").asText()
+              + " failed: reconnect the connection.");
+        }
+        finish(runId, "WAITING_FOR_LOGIN", code + ": " + abbrev(e.getMessage()), null);
+        db.update("UPDATE schedules SET last_error=?,updated_at=? WHERE id=?",
+            code + ": " + abbrev(e.getMessage()), Instant.now().toString(), schedule.path("id").asText());
+        return;
       }
       int attempt = runRow.path("attempt").asInt(); // claim already incremented
       int retryLimit = schedule.path("retryLimit").asInt(3);
@@ -260,6 +275,21 @@ public class SchedulerEngine {
       };
     }
     return "EXECUTION_FAILED";
+  }
+
+  /**
+   * True when the failure is an expired/revoked credential rather than a
+   * broken run. The Splunk codes cover the report path (ReportService maps
+   * SPLUNK_AUTH → CREDENTIALS_EXPIRED); the message markers cover
+   * everything else that fails with a 401/expired token, e.g. a Jira or
+   * GitHub call inside a report. A deadline expiry is never credential
+   * expiry — the caller checks that first.
+   */
+  private boolean isCredentialExpiry(String code, RuntimeException e) {
+    if ("CREDENTIALS_EXPIRED".equals(code) || "ACCESS_REVOKED".equals(code)) return true;
+    String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
+    return m.contains("401") || m.contains("expired") || m.contains("reconnect")
+        || m.contains("unauthorized") || m.contains("invalid_token") || m.contains("invalid token");
   }
 
   private String abbrev(String s) {
