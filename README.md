@@ -15,7 +15,7 @@ Requires **JDK 17** (not JRE 8). Point `JAVA_HOME` at a JDK 17 install before Ma
 ```powershell
 git clone https://github.com/prasad4444/api-intelligence-platform.git
 cd api-intelligence-platform
-git checkout feat/unified-ai-chat-connection-studio
+git checkout main
 
 # Java 17 only — example Temurin path; adjust if yours differs
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot'
@@ -32,8 +32,7 @@ $env:ADMIN_PASSWORD = 'choose-a-long-unique-password'
 $env:DATABASE_URL = 'jdbc:sqlite:./data/platform.sqlite'   # optional — this is the default; SQLite only
 $env:PUBLIC_URL = 'http://localhost:8080'                 # OAuth redirect base for /api/oauth/callback
 
-mvn clean verify
-mvn -q exec:java "-Dexec.mainClass=com.microsoft.playwright.CLI" "-Dexec.args=install chromium"
+mvn clean install
 java -jar target\api-intelligence-platform-1.0.0-SNAPSHOT.jar
 ```
 
@@ -71,8 +70,7 @@ export VAULT_KEY='paste-your-saved-base64-32-byte-key-here'
 # Optional separate accounts:
 export DEVELOPER_PASSWORD='choose-a-different-password'
 export REVIEWER_PASSWORD='choose-another-password'
-mvn clean verify
-mvn -q exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"
+mvn clean install
 java -jar target/api-intelligence-platform-1.0.0-SNAPSHOT.jar
 ```
 
@@ -84,7 +82,7 @@ The admin password is the value you assigned to `ADMIN_PASSWORD`. SQLite creates
 
 Connection Studio and browser discovery need a Chromium binary. **The recommended setup on a company network is to skip the Playwright Chromium download entirely and use the Chrome already installed on the machine.** With either setting below, the platform launches the installed Chrome directly and never attempts the Playwright Chromium download — so the download failure in the next paragraph cannot happen.
 
-**Recommended — use installed Chrome (Windows):**
+**Use installed Chrome (Windows):**
 
 ```powershell
 # PowerShell, in the terminal that starts the app:
@@ -109,6 +107,23 @@ Other company-network issues, in order:
 3. **Sandbox blocked by policy** — add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox`. Only use this when company policy blocks the sandbox; it weakens Chromium's isolation.
 
 These map to `platform.browser.*` settings in `application.yml` (`executable-path`, `channel`, `args`, `headless`); see [Connection Studio](docs/CONNECTION_STUDIO.md#running-inside-a-company-network). When a launch fails, the session error names the likely cause and the setting to change.
+
+### Run in IntelliJ IDEA
+
+Open the root `pom.xml` as a Maven project and select JDK 17 or newer. Run
+`mvn clean install` first to build the React assets and run the backend tests.
+For a source run, create an Application configuration for
+`com.apiintel.PlatformApplication` with the project root as its working
+directory. Run Maven's `process-resources` goal before launch so IntelliJ has
+the built frontend resources. Alternatively, use a JAR Application configuration
+pointing to `target/api-intelligence-platform-1.0.0-SNAPSHOT.jar`.
+
+Set `ADMIN_PASSWORD` and your persistent `VAULT_KEY` under **Environment
+variables** in the run configuration. To use an organization-approved browser,
+set `BROWSER_EXECUTABLE_PATH` to its full executable path or select
+`BROWSER_CHANNEL=chrome`, `msedge`, or `chromium`. For a nonstandard Chromium
+install, use the executable path. Keep the default headed mode if you need to
+sign in through the Connection Studio browser window.
 
 ### Start again after building
 

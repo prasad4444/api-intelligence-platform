@@ -1,10 +1,13 @@
 package com.apiintel.config;
 
+import com.apiintel.studio.BrowserChannel;
 import com.microsoft.playwright.BrowserType;
+import com.microsoft.playwright.Playwright;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -92,8 +95,8 @@ public class BrowserLaunchSettings {
    * is configured. An unknown channel name fails fast here — at startup
    * and at first launch — instead of surfacing as a raw Playwright error.
    */
-  public com.apiintel.studio.BrowserChannel normalizedChannel() {
-    return com.apiintel.studio.BrowserChannel.fromConfig(channel);
+  public BrowserChannel normalizedChannel() {
+    return BrowserChannel.fromConfig(channel);
   }
 
   /** True when an installed browser (executable path or channel) is configured — the no-download path. */
@@ -114,16 +117,38 @@ public class BrowserLaunchSettings {
     return headless != null ? headless : requested;
   }
 
+  /** Initializes the Java driver with the installation policy for this launch. */
+  public Playwright createPlaywright() {
+    if (!usesInstalledBrowser()) return Playwright.create();
+    return Playwright.create(new Playwright.CreateOptions()
+        .setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+  }
+
+  private Path launchExecutable() {
+    if (executablePath != null) return Path.of(executablePath);
+    if (normalizedChannel() != BrowserChannel.CHROMIUM) return null;
+    // Playwright's chromium channel selects its own Chromium build.
+    return BrowserChannel.discover().stream()
+        .filter(browser -> browser.channel() == BrowserChannel.CHROMIUM)
+        .map(BrowserChannel.DiscoveredBrowser::executablePath)
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException(
+            "BROWSER_CHANNEL=chromium requires an installed Chromium. Set BROWSER_EXECUTABLE_PATH "
+                + "to the full path of an organization-approved Chromium executable."));
+  }
+
   /** Applies the configured binary/channel/args to a headless/headed browser launch. */
   public void applyTo(BrowserType.LaunchOptions options) {
-    if (executablePath != null) options.setExecutablePath(Path.of(executablePath));
+    Path executable = launchExecutable();
+    if (executable != null) options.setExecutablePath(executable);
     else if (normalizedChannel() != null) options.setChannel(normalizedChannel().playwrightChannel());
     if (!args.isEmpty()) options.setArgs(args);
   }
 
   /** Applies the configured binary/channel/args to a persistent-context launch. */
   public void applyTo(BrowserType.LaunchPersistentContextOptions options) {
-    if (executablePath != null) options.setExecutablePath(Path.of(executablePath));
+    Path executable = launchExecutable();
+    if (executable != null) options.setExecutablePath(executable);
     else if (normalizedChannel() != null) options.setChannel(normalizedChannel().playwrightChannel());
     if (!args.isEmpty()) options.setArgs(args);
   }

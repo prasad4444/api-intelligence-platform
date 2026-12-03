@@ -73,7 +73,7 @@ public class PlaywrightBrowserLauncher implements BrowserLauncher {
     try {
       if (playwright == null) {
         synchronized (this) {
-          if (playwright == null) playwright = com.microsoft.playwright.Playwright.create();
+          if (playwright == null) playwright = settings.createPlaywright();
         }
       }
       context = playwright.chromium().launchPersistentContext(Path.of(profile), options);

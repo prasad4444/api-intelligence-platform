@@ -411,13 +411,13 @@ class ObservabilityJourneyE2ETest {
 
       // revoked permissions at schedule run -> owner notified once
       revoked = true;
-      await("a failed run after revocation",
+      await("a run waiting for sign-in after revocation",
           () -> alice.call("GET", "/api/schedules/" + scheduleId + "/runs", null),
-          runs -> countStatus(runs, "FAILED") >= 1 || countStatus(runs, "DEAD") >= 1, 60);
+          runs -> countStatus(runs, "WAITING_FOR_LOGIN") >= 1, 60);
       await("credential notification",
           () -> alice.call("GET", "/api/notifications", null),
           list -> list.toString().contains("credentials expired"), 60);
-      Thread.sleep(8000); // allow a second failed attempt
+      Thread.sleep(8000); // allow another scheduled run to encounter the revocation
       var notesAfterRevoke = alice.call("GET", "/api/notifications", null);
       assertEquals(1, countContaining(notesAfterRevoke, "credentials expired"),
           "revoked access must notify the owner exactly once: " + notesAfterRevoke);

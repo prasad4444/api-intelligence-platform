@@ -99,7 +99,7 @@ class StudioConcurrencyTest {
     });
     // getOwned fails before the session row is created: no slot is held.
     assertThrows(IllegalArgumentException.class, () -> studio.start(startInput(), "alice"));
-    when(connections.getOwned("conn1", "alice")).thenReturn(connection.deepCopy());
+    doReturn(connection.deepCopy()).when(connections).getOwned("conn1", "alice");
     assertDoesNotThrow(() -> studio.start(startInput(), "alice"));
   }
 

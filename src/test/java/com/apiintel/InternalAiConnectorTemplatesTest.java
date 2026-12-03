@@ -16,6 +16,7 @@ import com.apiintel.chat.OpenAiCompatibleAdapter;
 import com.apiintel.chat.TemplateChatAdapter;
 import com.apiintel.connectors.InternalAiConnectorTemplates;
 import com.apiintel.integrations.AiChat;
+import com.apiintel.integrations.ApprovedHosts;
 import com.apiintel.integrations.IntegrationService;
 import com.apiintel.network.NetworkGuard;
 import com.apiintel.security.Vault;
@@ -86,7 +87,7 @@ class InternalAiConnectorTemplatesTest {
       store,
       vault,
       guard,
-      "localhost",
+      new ApprovedHosts(store, guard, "", "localhost,127.0.0.1", "http://localhost:18080"),
       "http://localhost:18080"
     );
     SecurityContextHolder.getContext().setAuthentication(
@@ -316,7 +317,7 @@ class InternalAiConnectorTemplatesTest {
   void fixtureChatSendThroughStylusTemplateReturnsNormalizedResponse() throws Exception {
     ObjectNode definition = InternalAiConnectorTemplates.toConnectionDefinition(
         "stylus", server.baseUrl(), recorded("{\"chatPath\": \"/stylus/chat\"}"));
-    definition.put("secretRef", "token");
+    definition.put("secretRef", "token").put("enabled", true);
     vault.put("token", "Bearer <redacted>");
     var payload = AiChat.request(definition, "Say hello");
 
@@ -383,7 +384,7 @@ class InternalAiConnectorTemplatesTest {
     boolean hasTask = false;
     for (JsonNode c : devin.path("capabilities")) if ("AI_TASK".equals(c.asText())) hasTask = true;
     assertTrue(hasTask, "Devin must declare AI_TASK as well as AI_CHAT");
-    assertTrue(devin.toString().contains("D12"), "Devin v1/v3 drift (D12) must stay documented in the template");
+    assertTrue(devin.toString().contains("ADR-02"), "Devin v1/v3 drift (ADR-02) must stay documented in the template");
     assertTrue(devin.toString().contains("/v1/sessions"), "template pins the v1 adapter paths as implemented");
   }
 

@@ -68,7 +68,7 @@ public class PlaywrightCaptureTransport implements DiscoveryService.CaptureTrans
     assertConfiguredChromePresent();
     // D16: an unknown channel fails fast with the supported list.
     settings.normalizedChannel();
-    try (var playwright = com.microsoft.playwright.Playwright.create()) {
+    try (var playwright = settings.createPlaywright()) {
       com.microsoft.playwright.Browser browser;
       try {
         var options = new com.microsoft.playwright.BrowserType.LaunchOptions()

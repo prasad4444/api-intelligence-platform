@@ -222,19 +222,36 @@ public class StudioService {
         capture -> onCapture(sessionId, connection.path("id").asText(), ownerId, username, capture),
         action -> onAction(sessionId, username, action),
         () -> cancelled(sessionId)));
+      if (cancelled(sessionId)) {
+        handle.close();
+        return;
+      }
       handles.put(sessionId, handle);
-      var navigate = handle.evaluate("location.href");
-      update(sessionId, username, s -> {
+      try {
+        handle.navigate(session.path("url").asText());
+      } catch (UnsupportedOperationException ignored) {
+        // Older launcher implementations can supply a page that is already open.
+      }
+      String currentUrl = handle.currentUrl();
+      var opened = update(sessionId, username, s -> {
+        if (!"OPENING".equals(s.path("status").asText())) return;
         s.put("status", "WAITING_FOR_SIGN_IN");
-        s.put("currentUrl", navigate == null ? s.path("url").asText() : String.valueOf(navigate));
+        s.put("currentUrl", currentUrl == null || currentUrl.isBlank() ? s.path("url").asText() : currentUrl);
       });
+      if ("CANCELLED".equals(opened.path("status").asText())) {
+        close(sessionId);
+        return;
+      }
       emit(ownerId, connection.path("id").asText(), sessionId, "BROWSER_OPENED", "Studio browser opened");
       emit(ownerId, connection.path("id").asText(), sessionId, "WAITING_FOR_SIGN_IN", "Complete sign-in in the browser window");
     } catch (Exception e) {
-      // The browser never opened: release the slots acquired by start()
-      // so a failed launch does not permanently consume a browser.
-      releaseSlots(sessionId);
-      update(sessionId, username, s -> s.put("status", "ERROR").put("error", e.getMessage() == null ? "Studio failed" : e.getMessage()));
+      close(sessionId);
+      if (cancelled(sessionId)) return;
+      update(sessionId, username, s -> {
+        if ("OPENING".equals(s.path("status").asText())) {
+          s.put("status", "ERROR").put("error", e.getMessage() == null ? "Studio failed" : e.getMessage());
+        }
+      });
       emit(ownerId, connection.path("id").asText(), sessionId, "ERROR", e.getMessage() == null ? "Studio failed" : e.getMessage());
     }
   }
@@ -459,10 +476,11 @@ public class StudioService {
 
   public ObjectNode cancel(String sessionId, String username) {
     var session = owned(sessionId, username);
+    var cancelled = update(sessionId, username, s -> s.put("status", "CANCELLED"));
     close(sessionId);
     emit(session.path("ownerId").asText(), session.path("connectionId").asText(), sessionId,
       "CANCELLED", "Studio session cancelled");
-    return update(sessionId, username, s -> s.put("status", "CANCELLED"));
+    return cancelled;
   }
 
   @EventListener
@@ -523,7 +541,7 @@ public class StudioService {
     }
   }
 
-  private ObjectNode update(String sessionId, String username, java.util.function.Consumer<ObjectNode> mutate) {
+  private synchronized ObjectNode update(String sessionId, String username, java.util.function.Consumer<ObjectNode> mutate) {
     var session = store.get("discovery-sessions", sessionId);
     mutate.accept(session);
     var saved = store.save("discovery-sessions", session, username);

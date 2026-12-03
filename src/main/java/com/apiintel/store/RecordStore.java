@@ -35,6 +35,8 @@ public class RecordStore {
     "connections",
     "captured-requests",
     "discovery-sessions",
+    "browser-ui-operations",
+    "browser-ui-runs",
     "events",
     "ai-drafts",
     "ai-checks",

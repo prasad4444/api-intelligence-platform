@@ -52,12 +52,14 @@ class UnifiedJourneyE2ETest {
     final AtomicInteger opens = new AtomicInteger();
     BrowserLauncher.OpenRequest request;
     String recorder;
+    volatile String navigatedUrl;
 
     @Override
     public BrowserHandle open(OpenRequest req) {
       opens.incrementAndGet();
       this.request = req;
       return new BrowserHandle() {
+        @Override public void navigate(String url) { navigatedUrl = url; }
         @Override public String currentUrl() { return fixtureBase + "/app"; }
         @Override public Object evaluate(String script) { return fixtureBase + "/app"; }
         @Override public void installRecorder(String js) { recorder = js; }
@@ -241,6 +243,7 @@ class UnifiedJourneyE2ETest {
         if ("WAITING_FOR_SIGN_IN".equals(state.path("status").asText())) break;
         Thread.sleep(100);
       }
+      assertEquals(fixtureBase, launcher.navigatedUrl);
       alice.call("POST", "/api/studio/sessions/" + studioSessionId + "/signed-in", null);
       alice.call("POST", "/api/studio/sessions/" + studioSessionId + "/record/start",
         "{\"promptMarker\":\"probe-marker-1\"}");

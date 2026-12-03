@@ -39,7 +39,7 @@ class AiToolsControllerPolicyTest {
     var store = mock(RecordStore.class);
     when(store.parse(anyString())).thenAnswer(a -> {
       try {
-        return (ObjectNode) JSON.readTree(a.getArgument(0));
+        return (ObjectNode) JSON.readTree(a.getArgument(0, String.class));
       } catch (Exception e) {
         throw new RuntimeException(e);
       }

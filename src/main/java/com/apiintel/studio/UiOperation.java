@@ -148,11 +148,11 @@ public final class UiOperation {
     if (steps == null || !steps.isArray()) return out;
     int i = 0;
     for (JsonNode step : steps) {
+      int stepNumber = ++i;
       if (step.hasNonNull("selector")) {
         String selector = step.path("selector").asText("");
-        selectorWarning(selector).ifPresent(w -> out.add("step " + (i + 1) + ": " + w));
+        selectorWarning(selector).ifPresent(w -> out.add("step " + stepNumber + ": " + w));
       }
-      i++;
     }
     return out;
   }

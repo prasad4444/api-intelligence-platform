@@ -192,7 +192,7 @@ public class PlatformController {
   }
   private void checkPublicKind(String kind) {
     if (Set.of("ai-drafts", "ai-checks", "connections", "captured-requests", "discovery-sessions",
-        "private-host-approvals").contains(kind)) {
+        "browser-ui-operations", "browser-ui-runs", "private-host-approvals").contains(kind)) {
       throw new IllegalArgumentException("Use the dedicated connection, discovery or admin endpoints");
     }
   }

@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +53,7 @@ public class OutlookGraphMailService {
       .connectTimeout(Duration.ofSeconds(15)).build();
   private final ObjectMapper json = new ObjectMapper();
 
+  @Autowired
   public OutlookGraphMailService(
       @Value("${platform.outlook.client-id:}") String clientId,
       @Value("${platform.outlook.client-secret:}") String clientSecret,

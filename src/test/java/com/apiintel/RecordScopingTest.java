@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest(
   properties = {
     "spring.datasource.url=jdbc:h2:mem:recordscoping;DB_CLOSE_DELAY=-1",
-    "platform.admin-password=<redacted>
+    "platform.admin-password=record-scoping-test-password",
     "platform.vault-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "platform.seed=true",
   }
@@ -125,7 +125,7 @@ class RecordScopingTest {
   @Transactional
   void integrationsAreServedAsPublicView() throws Exception {
     var row = store.parse("{}");
-    row.put("id", "def-" + UUID.randomUUID());
+    row.put("id", UUID.randomUUID().toString());
     row.put("provider", "custom");
     row.put("name", "Custom X");
     row.put("baseUrl", "https://example.com");

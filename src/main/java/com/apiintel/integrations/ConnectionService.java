@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -47,8 +48,8 @@ public class ConnectionService {
    * {@code ConfluenceService} both depend on this service, so eager
    * injection would create a circular reference at startup.
    */
-  private com.apiintel.jira.JiraService jiraVerifier;
-  private com.apiintel.confluence.ConfluenceService confluenceVerifier;
+  private Supplier<com.apiintel.jira.JiraService> jiraVerifierSupplier = () -> null;
+  private Supplier<com.apiintel.confluence.ConfluenceService> confluenceVerifierSupplier = () -> null;
 
   /**
    * Splunk verifier, resolved lazily for the same reason:
@@ -57,33 +58,33 @@ public class ConnectionService {
    * reference at startup. D9: Splunk verify previously had no live call —
    * it marked the connection CONNECTED with the site host as the identity.
    */
-  private com.apiintel.splunk.SplunkService splunkVerifier;
+  private Supplier<com.apiintel.splunk.SplunkService> splunkVerifierSupplier = () -> null;
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   void setAtlassianVerifierProvider(
       org.springframework.beans.factory.ObjectProvider<com.apiintel.jira.JiraService> jira,
       org.springframework.beans.factory.ObjectProvider<com.apiintel.confluence.ConfluenceService> confluence) {
-    this.jiraVerifier = jira == null ? null : jira.getIfAvailable();
-    this.confluenceVerifier = confluence == null ? null : confluence.getIfAvailable();
+    this.jiraVerifierSupplier = jira::getIfAvailable;
+    this.confluenceVerifierSupplier = confluence::getIfAvailable;
   }
 
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   void setSplunkVerifierProvider(
       org.springframework.beans.factory.ObjectProvider<com.apiintel.splunk.SplunkService> splunk) {
-    this.splunkVerifier = splunk == null ? null : splunk.getIfAvailable();
+    this.splunkVerifierSupplier = splunk::getIfAvailable;
   }
 
   /** Test hook: wire the Atlassian OAuth verifiers directly when services are built by hand. */
   public void setAtlassianVerifiers(
       com.apiintel.jira.JiraService jira,
       com.apiintel.confluence.ConfluenceService confluence) {
-    this.jiraVerifier = jira;
-    this.confluenceVerifier = confluence;
+    this.jiraVerifierSupplier = () -> jira;
+    this.confluenceVerifierSupplier = () -> confluence;
   }
 
   /** Test hook: wire the Splunk verifier directly when services are built by hand. */
   public void setSplunkVerifier(com.apiintel.splunk.SplunkService splunk) {
-    this.splunkVerifier = splunk;
+    this.splunkVerifierSupplier = () -> splunk;
   }
 
   public ConnectionService(
@@ -266,6 +267,7 @@ public class ConnectionService {
           // (fresh token + api.atlassian.com route + Authorization header).
           // The old path sent an unauthenticated GET to the site URL, so a
           // healthy OAuth connection always came back RECONNECT_REQUIRED.
+          var jiraVerifier = jiraVerifierSupplier.get();
           if (jiraVerifier != null && jiraVerifier.oauth(connection)) {
             var profile = jiraVerifier.verifyIdentity(connection, username);
             identity = profile.path("displayName").asText(profile.path("accountId").asText("jira-user"));
@@ -283,6 +285,7 @@ public class ConnectionService {
         }
         case "confluence" -> {
           // D1, same as Jira above: OAuth goes through the provider runtime.
+          var confluenceVerifier = confluenceVerifierSupplier.get();
           if (confluenceVerifier != null && confluenceVerifier.oauth(connection)) {
             var profile = confluenceVerifier.verifyIdentity(connection, username);
             identity = profile.path("displayName").asText(profile.path("email").asText("confluence-user"));
@@ -302,6 +305,7 @@ public class ConnectionService {
           // host to NETWORK_UNAVAILABLE. Without a Splunk verifier wired
           // (hand-built services in tests), fall back to the old
           // no-live-call behaviour rather than failing the verify.
+          var splunkVerifier = splunkVerifierSupplier.get();
           if (splunkVerifier != null) {
             var info = splunkVerifier.detectVersion(connection);
             String version = info.path("version").asText("").trim();

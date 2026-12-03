@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -45,6 +46,7 @@ public class NetworkDiagnosticsService {
   private final NetworkProbe probe;
   private final Function<String, String> env;
 
+  @Autowired
   public NetworkDiagnosticsService(BrowserLaunchSettings browsers, NetworkProbe probe) {
     this(browsers, probe, System::getenv);
   }

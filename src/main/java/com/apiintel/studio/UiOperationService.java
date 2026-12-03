@@ -231,7 +231,7 @@ public class UiOperationService {
       finishRun(run, username, "COMPLETED", dryRun ? "Dry run completed" : "Run completed");
       run.set("extracted", extracted);
       return run;
-    } catch (RuntimeException e) {
+    } catch (Exception e) {
       finishRun(run, username, "FAILED",
           CaptureSanitizer.scrubText(truncate(e.getMessage() == null ? "Run failed" : e.getMessage(), 300)));
       return run;

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -59,7 +60,7 @@ class ReplayAddressingTest {
     var guard = org.mockito.Mockito.mock(NetworkGuard.class);
     org.mockito.Mockito.when(guard.validate(org.mockito.ArgumentMatchers.anyString()))
         .thenAnswer(a -> java.net.URI.create(a.getArgument(0)));
-    approved = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
+    approved = new ApprovedHosts(store, guard, "", "localhost,127.0.0.1", "http://localhost:18080");
     integrations = new IntegrationService(store, vault, guard, approved, "http://localhost:18080");
     connections = new ConnectionService(store, vault, users, integrations, approved,
         org.mockito.Mockito.mock(com.apiintel.audit.AuditService.class));
