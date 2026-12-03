@@ -2,6 +2,8 @@
 
 An engineering workspace for API contracts, requests, reusable tests, delivery planning and AI integrations. A Java 17 / Spring Boot 3 monolith serves a React + TypeScript + Tailwind UI from one executable jar. Flyway manages an embedded SQLite database by default.
 
+See the [platform guide](docs/PLATFORM_GUIDE.md) for the feature map, step-by-step provider setup, and GitHub branch selection, Postman exports, and Mermaid diagrams.
+
 ## Run locally as one Spring Boot application
 
 The production build runs the backend and React UI together from **one executable Spring Boot JAR**. You do not need a separate frontend server, Node process or external database at runtime.
@@ -173,7 +175,7 @@ The Postman-style workbench now includes request tabs, nested collections, param
 | Governance | Configurable lint rules, contract scores, actionable findings and persisted score trends |
 | Architecture | Live Mermaid preview, API-derived diagrams, saved sources, Mermaid and draw.io import/export with basic flowchart shapes and preserved source |
 | AI Copilot | OpenAI-compatible, Azure, Ollama and Anthropic adapters; assistants; explicit rule-based fallback; Friday space listing, SSE chat and approved streaming workflow signals |
-| Dev Utilities | JSON/YAML/XML formatting, text/JSON diff, Base64, JWT decode, SHA-256, regex, AES-GCM with PBKDF2 |
+| Dev Utilities | JSON/YAML/XML formatting, text/JSON diff, Base64, JWT decode, SHA-256, regex, AES-GCM with PBKDF2, Postman and Mermaid generation from GitHub OpenAPI and Spring MVC files |
 | Integration Hub | Provider catalog, custom HTTP connectors, encrypted credential rotation, Bearer/Basic/API-key/OAuth2 client-credentials auth, per-connector roles, single-use action approvals |
 | Admin | Workspace role matrix, operational settings and audit trail |
 
@@ -183,14 +185,7 @@ Use **Ctrl+K / Cmd+K** to jump between modules. Theme preference persists locall
 
 Configure tools under **Integration Hub → Manage connection**. Credentials are encrypted in the vault and referenced by name; the application never offers an endpoint to retrieve their plaintext. For Basic authentication store `username:password`; for Bearer/PAT/API-key authentication store the token itself. Supplying a new credential rotates it.
 
-Destination hosts are approved automatically when you **save a connector** or **connect a personal account** (from that connector’s `baseUrl`). `INTEGRATION_HOSTS` / `INTEGRATION_PRIVATE_HOSTS` are optional bootstrap lists only.
-
-```bash
-# Optional bootstrap (usually unnecessary):
-# export INTEGRATION_HOSTS='api.github.com'
-```
-
-Generic Request Studio calls still block private destinations. Connector traffic to a private host is allowed after that host is saved/connected (or listed in `INTEGRATION_PRIVATE_HOSTS`). The Friday daemon continues to use the exact server-configured `FRIDAY_URL`. The server checks DNS answers and the connected peer, refuses redirect following, caps buffered responses at 2 MB and applies timeouts.
+Private destinations require separate administrator approval or a matching entry in `INTEGRATION_PRIVATE_HOSTS`. Use `INTEGRATION_HOSTS` for optional bootstrap allowlisting. Generic Request Studio calls block private destinations. The Friday daemon continues to use the exact server-configured `FRIDAY_URL`. The server checks DNS answers and the connected peer, refuses redirect following, caps buffered responses at 2 MB and applies timeouts.
 
 **Writes:** propose the exact method/path/body → inspect it in Approval queue → reviewer approves → authorized operator executes once. A changed connector revision invalidates its earlier approvals. Failure consumes the approval to avoid accidental duplicate writes; inspect provider state before proposing a retry. AI chat requests can incur provider charges and are initiated directly by the user.
 
@@ -247,7 +242,7 @@ See the [verification report and page screenshots](docs/VERIFICATION.md).
 | Microsoft 365 Copilot | Entra ID OAuth (auth code + PKCE, delegated) → Graph beta `/copilot/conversations` ; or browser pairing | Multi-turn chat, SSE streaming (`chatOverStream`) | Refresh token in vault; conversation id per chat | OAuth refresh, single-flight; else Reconnect | M365 Copilot add-on license; Entra app registration with delegated Sites.Read.All, Mail.Read, People.Read.All, OnlineMeetingTranscript.Read.All, Chat.Read, ChannelMessage.Read.All, ExternalItem.Read.All (admin consent typically); work/school accounts only; beta API |
 | GitHub Copilot | GitHub Models API (`models.github.ai/inference/chat/completions`) with PAT | Chat completions, SSE streaming, multi-turn | PAT in vault | None (re-enter PAT) | Fine-grained PAT needs `models:read`; free tier rate-limited, paid usage opt-in. A Copilot subscription itself has no public chat API |
 | Devin | Devin API v1 (`api.devin.ai/v1/sessions`) with personal/service API key | Task mode: session create, follow-up messages, polled status/progress, session link | Session id per conversation | None (re-enter key) | Devin plan with API access; usage consumes ACUs billed to the org |
-| Stylus / company AI gateways | Configured endpoint (JSON template, JSON/SSE mapping, multipart) or browser pairing | Chat; streaming when SSE | Credential or encrypted browser session | OAuth client refresh or one session refresh; else Reconnect | Endpoint host approval (auto on save); company auth method |
+| Stylus / company AI gateways | Configured endpoint (JSON template, JSON/SSE mapping, multipart) or browser pairing | Chat; streaming when SSE | Credential or encrypted browser session | OAuth client refresh or one session refresh; else Reconnect | Approved endpoint host; company auth method |
 | Custom web apps (paired) | Connection Studio recording → inferred connector | Chat via HTTP replay; browser-backed adapter when required; multi-step adapter | Encrypted storage state + profile | One coordinated refresh; MFA/CAPTCHA → User action required | User must be able to sign in interactively; site terms permitting automation |
 | Jira Cloud | OAuth 2.0 (3LO) or email + API token | JQL search (`/rest/api/3/search/jql`), issue details, context attach, approved create/update | Rotating refresh token in vault | Single-flight refresh, persist rotated token | Atlassian developer console OAuth app (for 3LO) |
 | Jira Data Center | PAT / existing auth | Search (`/rest/api/2/search`), issue, approved writes | Credential in vault | n/a | Network reachability, host approval |

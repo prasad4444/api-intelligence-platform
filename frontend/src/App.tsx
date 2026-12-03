@@ -1003,7 +1003,7 @@ export default function App() {
           ) : page === "AI Copilot" ? (
             <Copilot {...props} />
           ) : page === "Dev Utilities" ? (
-            <Utilities />
+            <Utilities {...props} />
           ) : page === "Integration Hub" ? (
             <Integrations {...props} />
           ) : page === "GitHub" ? (

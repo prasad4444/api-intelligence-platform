@@ -1,4 +1,5 @@
 import AiTools from "./AiTools";
+import GitHubPostman from "./GitHubPostman";
 import { PersonalConnections, AdminUsers } from "./PersonalConnections";
 import { importAiCurl, exportAiCurl, importLiveAiCurl, type LiveAiCurlImport } from "./ai-curl";
 import UsageHistory from "./UsageHistory";
@@ -2814,7 +2815,9 @@ export function Admin({ run, roles }: PageProps) {
     </>
   );
 }
-export function Utilities() {
+export function Utilities({ data, setPage }: PageProps) {
+  const githubConnections = [...(data.connections || []), ...(data.integrations || [])]
+    .filter(row => row.provider === "github" && row.enabled);
   const utilityTools: { name: string; description: string }[] = [
     { name: "JSON format", description: "Pretty-print JSON" },
     { name: "YAML format", description: "Pretty-print YAML" },
@@ -2993,8 +2996,9 @@ export function Utilities() {
       <PageHeader
         eyebrow="Development · Dev Utilities"
         title="Dev Utilities"
-        description="Format, compare, encode and hash — everything runs locally in your browser. No input leaves this page."
+        description="Format, compare, encode and hash in your browser, or generate a Postman collection from GitHub."
       />
+      <GitHubPostman connections={githubConnections} onConnect={() => setPage("GitHub")} />
       <div
         role="group"
         aria-label="Choose a tool"
