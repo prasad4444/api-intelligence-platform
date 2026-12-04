@@ -15,10 +15,17 @@ const providers = [
   ["stylus", "Stylus"],
 ] as const;
 
-export default function AiTools({ data, spec, roles, renderEditor, reload }: Pick<PageProps, "data" | "spec" | "roles" | "reload"> & {
+export default function AiTools({ data, spec, roles, renderEditor, reload, mode: controlledMode, onModeChange }: Pick<PageProps, "data" | "spec" | "roles" | "reload"> & {
   renderEditor: (connection: Row, onClose: () => void, onSaved: (saved: Row) => void) => ReactNode;
+  mode?: "chat" | "configure";
+  onModeChange?: (mode: "chat" | "configure") => void;
 }) {
-  const [mode, setMode] = useState<"chat" | "configure">("configure");
+  const [internalMode, setInternalMode] = useState<"chat" | "configure">("chat");
+  const mode = controlledMode || internalMode;
+  const setMode = (next: "chat" | "configure") => {
+    setInternalMode(next);
+    onModeChange?.(next);
+  };
   const [active, setActive] = useState<string>(providers[0][0]);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [editor, setEditor] = useState<Row>();
