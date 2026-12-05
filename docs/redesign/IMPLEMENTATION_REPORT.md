@@ -217,6 +217,7 @@ This is an initial-bundle reduction of approximately 56% minified and 54% gzip. 
   - `dompurify` 3.5.0
   - `ws` 8.23.0
   - `katex` 0.18.2
+- `@playwright/test` is pinned at 1.64.1 because Ubuntu 26.04 browser support was introduced in Playwright 1.61.0; earlier 1.56.x installations fail on current `ubuntu-latest` runners.
 - Production dependency audit (`npm audit --omit=dev`) reports 0 vulnerabilities after the overrides. Full audit improved from 7 vulnerabilities including 2 critical and 2 high to 2 moderate development-only Vitest advisories. Fully resolving those requires a Vitest 5.x major upgrade; the exact fixed version was too new at implementation time and was not adopted without broader compatibility validation.
 
 Important local security note: `src/main/resources/application.yml` contains local plaintext overrides in the working tree. Those local edits were deliberately left uncommitted. Because the values were present locally and appeared in terminal output during inspection, they should be rotated and moved to environment variables or the organization’s secret manager.
@@ -238,7 +239,7 @@ Final verification was performed against the completed branch on 2026-12-04.
 | Gate | Result |
 |---|---|
 | Frontend unit/component tests | 80/80 passing across 13 test files |
-| Playwright end-to-end tests | 17/17 passing in Chrome |
+| Playwright end-to-end tests | 17/17 passing in Chrome with Playwright 1.64.1 |
 | Backend test suite through Maven | 162/162 passing through final `mvn clean verify` |
 | Frontend production build | Passing through the Maven frontend build |
 | Single-JAR packaging | Passing; executable JAR produced at `target/api-intelligence-platform-1.0.0-SNAPSHOT.jar` |
