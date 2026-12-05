@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ExternalLink, ListChecks, MessageSquarePlus,
-  Pencil, Paperclip, Send, Square, Trash2, X,
+  Copy, Download, ExternalLink, ListChecks, MessageSquarePlus,
+  Paperclip, Pencil, Pin, PinOff, Search, Send, Square, Trash2, X,
 } from "lucide-react";
 import {
   post, request, del, streamSse, pretty,
@@ -54,6 +54,10 @@ export function ChatPanel({ spec }: { spec?: Row }) {
   const [streamError, setStreamError] = useState<{ code: string; message: string; action: string }>();
   const [renaming, setRenaming] = useState("");
   const [renameText, setRenameText] = useState("");
+  const [conversationSearch, setConversationSearch] = useState("");
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("chat-pinned-conversations") || "[]"); } catch { return []; }
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [connections, setConnections] = useState<Row[]>([]);
@@ -198,6 +202,30 @@ export function ChatPanel({ spec }: { spec?: Row }) {
     } catch (failure) { setError(String(failure)); }
   }
 
+  const visibleConversations = conversations
+    .filter(item => (item.title || "New chat").toLowerCase().includes(conversationSearch.trim().toLowerCase()))
+    .sort((left, right) => Number(pinnedIds.includes(right.id)) - Number(pinnedIds.includes(left.id)));
+  function togglePin(id: string) {
+    setPinnedIds(current => {
+      const next = current.includes(id) ? current.filter(item => item !== id) : [id, ...current];
+      localStorage.setItem("chat-pinned-conversations", JSON.stringify(next));
+      return next;
+    });
+  }
+  async function copyMessage(content: string) {
+    try { await navigator.clipboard.writeText(content); } catch { setError("Copy is unavailable in this browser context."); }
+  }
+  function exportConversation() {
+    if (!conversation) return;
+    const transcript = messages.map(message => "[" + message.role + "] " + message.content).join("\n\n");
+    const blob = new Blob([transcript], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = (conversation.title || "developer-platform-chat") + ".md";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
   const jiraConnections = connections.filter(item => item.provider === "jira");
   const githubConnections = connections.filter(item => item.provider === "github");
   const grouped = providers.reduce<Record<string, ChatProvider[]>>((all, item) => {
@@ -211,8 +239,9 @@ export function ChatPanel({ spec }: { spec?: Row }) {
         <button className="primary" onClick={() => void startConversation()} disabled={!connectionId}>
           <MessageSquarePlus size={15} /> New chat
         </button>
+        <label className="chat-search"><Search size={14} /><input aria-label="Search conversations" placeholder="Search conversations" value={conversationSearch} onChange={event => setConversationSearch(event.target.value)} /></label>
         <div className="chat-conversation-list">
-          {conversations.map(item => (
+          {visibleConversations.map(item => (
             <div key={item.id} className={"chat-conversation" + (item.id === activeId ? " active" : "")}>
               {renaming === item.id ? (
                 <input autoFocus value={renameText} aria-label="Rename conversation"
@@ -224,11 +253,12 @@ export function ChatPanel({ spec }: { spec?: Row }) {
                   {item.title || "New chat"}
                 </button>
               )}
+              <button aria-label={pinnedIds.includes(item.id) ? "Unpin conversation" : "Pin conversation"} onClick={() => togglePin(item.id)}>{pinnedIds.includes(item.id) ? <PinOff size={13} /> : <Pin size={13} />}</button>
               <button aria-label="Rename" onClick={() => { setRenaming(item.id); setRenameText(item.title || ""); }}><Pencil size={13} /></button>
               <button aria-label="Delete" onClick={() => void remove(item.id)}><Trash2 size={13} /></button>
             </div>
           ))}
-          {!conversations.length && <p className="muted">No conversations yet.</p>}
+          {!visibleConversations.length && <p className="muted">{conversations.length ? "No conversations match this search." : "No conversations yet."}</p>}
         </div>
       </aside>
       <div className="chat-main">
@@ -246,6 +276,7 @@ export function ChatPanel({ spec }: { spec?: Row }) {
               ))}
             </select>
           </Field>
+          {conversation && <button type="button" aria-label="Export conversation" title="Export conversation" onClick={exportConversation}><Download size={15} /></button>}
           {selected && <>
             <Badge tone={selected.state === "CONNECTED" ? "green" : "amber"}>{selected.state}</Badge>
             <span className="capability-chips">
@@ -258,12 +289,19 @@ export function ChatPanel({ spec }: { spec?: Row }) {
         </div>
 
         <div className="chat-thread" aria-label="Conversation">
+          {!messages.length && !streaming && (
+            <div className="empty chat-empty-state">
+              <MessageSquarePlus size={22} />
+              <p>Start a focused engineering conversation. Attach an API, test run, Jira issue, GitHub file or captured request before sending.</p>
+            </div>
+          )}
           {messages.map(message => {
             const meta = metaOf(message);
             return (
               <div key={message.id} className={"chat-message " + message.role}>
                 <div className="chat-bubble">
-                  {message.content}
+                  <span className="chat-message-content">{message.content}</span>
+                  {message.role === "assistant" && <button type="button" className="chat-copy" aria-label="Copy response" title="Copy response" onClick={() => void copyMessage(message.content)}><Copy size={13} /></button>}
                   {meta.task && <div className="chat-task-card">
                     <ListChecks size={15} /> Task {meta.task.status}
                     {meta.task.url && <a href={meta.task.url} target="_blank" rel="noreferrer">Open session <ExternalLink size={12} /></a>}

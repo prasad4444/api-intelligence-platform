@@ -243,6 +243,9 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
   const [expanded, setExpanded] = useState<number | undefined>(undefined);
+  const [captureQuery, setCaptureQuery] = useState("");
+  const [captureMethod, setCaptureMethod] = useState("");
+  const [captureStatus, setCaptureStatus] = useState("");
   const poll = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const method = methodOf(connection);
   const isConnector = ["custom", "stylus"].includes(connection.provider);
@@ -281,6 +284,13 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
   }
 
   const status = session?.status || "";
+  const captures = session?.captures || [];
+  const captureMethods = Array.from(new Set(captures.map(capture => String(capture.method || "")).filter(Boolean))).sort();
+  const captureStatuses = Array.from(new Set(captures.map(capture => String(capture.status || "")).filter(Boolean))).sort();
+  const filteredCaptures = captures.filter(capture =>
+    (!captureMethod || String(capture.method) === captureMethod) &&
+    (!captureStatus || String(capture.status) === captureStatus) &&
+    (!captureQuery.trim() || String(capture.url || "").toLowerCase().includes(captureQuery.trim().toLowerCase())));
   const stepIndex = STEPS.indexOf(status === "CANCELLED" || status === "ERROR" ? "VALIDATED" : status);
 
   return (
@@ -397,11 +407,22 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
               )}
             </div>
 
-            {session.captures?.length > 0 && (
+            {captures.length > 0 && (
+              <div className="capture-workspace">
+              <div className="capture-filters" aria-label="Captured request filters">
+                <label><span>Search</span><input value={captureQuery} placeholder="Filter by host or path" onChange={event => setCaptureQuery(event.target.value)} /></label>
+                <label><span>Method</span><select value={captureMethod} onChange={event => setCaptureMethod(event.target.value)}>
+                  <option value="">All methods</option>{captureMethods.map(method => <option key={method}>{method}</option>)}
+                </select></label>
+                <label><span>Status</span><select value={captureStatus} onChange={event => setCaptureStatus(event.target.value)}>
+                  <option value="">All statuses</option>{captureStatuses.map(statusValue => <option key={statusValue}>{statusValue}</option>)}
+                </select></label>
+                <span className="muted">{filteredCaptures.length}/{captures.length} requests</span>
+              </div>
               <table className="capture-table">
                 <thead><tr><th>Method</th><th>Host / path</th><th>Status</th><th>Type</th></tr></thead>
                 <tbody>
-                  {session.captures.map((capture, index) => (
+                  {filteredCaptures.map((capture, index) => (
                     <tr key={index} onClick={() => setExpanded(expanded === index ? undefined : index)}>
                       <td><code>{capture.method}</code></td>
                       <td>
@@ -414,6 +435,8 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
                   ))}
                 </tbody>
               </table>
+              {!filteredCaptures.length && <div className="empty"><p>No captured requests match the active filters.</p></div>}
+              </div>
             )}
             {session.actions?.length > 0 && (
               <ul className="action-list">

@@ -1,4 +1,4 @@
-/* Scoped, dense API workbench. Application identity stays API Intelligence. */
+/* Scoped, dense API workbench using the Developer Platform design tokens. */
 main.request-studio-page {
   max-width: none;
   padding: 0;
@@ -22,15 +22,15 @@ main.request-studio-page {
   margin: 8px 16px;
 }
 .rs-shell {
-  --rs-bg: #fff;
-  --rs-sidebar: #f9f9f9;
-  --rs-line: #e5e5e5;
-  --rs-text: #292929;
-  --rs-muted: #787878;
-  --rs-hover: #f0f0f0;
-  --rs-orange: #e96027;
-  --rs-input: #f7f7f7;
-  --rs-blue: #087bcc;
+  --rs-bg: var(--dp-surface);
+  --rs-sidebar: var(--dp-surface-2);
+  --rs-line: var(--dp-border);
+  --rs-text: var(--dp-text);
+  --rs-muted: var(--dp-muted);
+  --rs-hover: color-mix(in srgb, var(--dp-primary) 7%, var(--dp-surface));
+  --rs-orange: var(--dp-primary);
+  --rs-input: var(--dp-surface-2);
+  --rs-blue: var(--dp-primary);
   background: var(--rs-bg);
   color: var(--rs-text);
   font-size: 12px;
@@ -38,14 +38,15 @@ main.request-studio-page {
   min-width: 0;
 }
 .dark .rs-shell {
-  --rs-bg: #212121;
-  --rs-sidebar: #262626;
-  --rs-line: #3a3a3a;
-  --rs-text: #e8e8e8;
-  --rs-muted: #a1a1a1;
-  --rs-hover: #333;
-  --rs-input: #292929;
-  --rs-blue: #0794ef;
+  --rs-bg: var(--dp-surface);
+  --rs-sidebar: var(--dp-surface-2);
+  --rs-line: var(--dp-border);
+  --rs-text: var(--dp-text);
+  --rs-muted: var(--dp-muted);
+  --rs-hover: color-mix(in srgb, var(--dp-primary) 12%, var(--dp-surface));
+  --rs-orange: var(--dp-primary);
+  --rs-input: var(--dp-surface-2);
+  --rs-blue: var(--dp-primary);
 }
 .rs-shell button,
 .rs-shell select,
@@ -86,7 +87,7 @@ main.request-studio-page {
 .rs-shell input:focus-visible,
 .rs-shell select:focus-visible,
 .rs-shell textarea:focus-visible {
-  outline: 2px solid #ff9c76;
+  outline: 2px solid var(--dp-focus);
   outline-offset: -2px;
 }
 .rs-shell kbd {
@@ -115,8 +116,8 @@ main.request-studio-page {
 }
 .rs-workspace-icon {
   display: flex;
-  background: #fff0e8;
-  color: #ce5a29;
+  background: var(--dp-info-soft);
+  color: var(--dp-info);
   padding: 5px;
   border-radius: 5px;
 }

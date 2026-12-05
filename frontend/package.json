@@ -1,5 +1,5 @@
 {
-  "name": "api-intelligence-ui",
+  "name": "developer-platform-ui",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -18,7 +18,7 @@
     "react-dom": "^19.1.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.64.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
     "@types/js-yaml": "^4.0.9",
@@ -34,5 +34,11 @@
     "typescript": "~5.8.3",
     "vite": "^6.3.6",
     "vitest": "^3.2.4"
+  },
+  "overrides": {
+    "tinypool": "2.2.0",
+    "dompurify": "3.5.0",
+    "ws": "8.23.0",
+    "katex": "0.18.2"
   }
 }

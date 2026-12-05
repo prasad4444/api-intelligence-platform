@@ -28,6 +28,7 @@ test("AI Tools tabs use company configuration and explicit send confirmation", a
     return route.fulfill({ json: { result: { response: "Company gateway response" }, requestId: "fixture-id" } });
   });
   await page.locator("nav").getByRole("button", { name: "AI Copilot", exact: true }).click();
+  await page.getByRole("tab", { name: "Configure & test", exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "AI providers" });
   for (const name of ["Microsoft Copilot", "Devin", "GitHub Copilot", "Stylus"]) {
     await expect(tabs.getByRole("tab", { name, exact: true })).toBeVisible();

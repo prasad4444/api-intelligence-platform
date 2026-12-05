@@ -127,6 +127,7 @@ test('AI artifact review binds consent to context and saves an edited local draf
     return route.fulfill({json:{draft:{...draft, artifact:payload.artifact, status:'ACCEPTED', revision:2},record:{status:'To Do'}}});
   });
   await page.locator('nav').getByRole('button',{name:'AI Copilot',exact:true}).click();
+  await page.getByRole('tab',{name:'Configure & test',exact:true}).click();
   await page.getByRole('combobox',{name:'Artifact provider',exact:true}).selectOption('fixture-ai');
   await page.getByRole('combobox',{name:'Artifact',exact:true}).selectOption('story');
   const generate = page.getByRole('button',{name:'Generate review draft'});

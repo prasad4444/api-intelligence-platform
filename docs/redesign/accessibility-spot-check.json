@@ -1,0 +1,43 @@
+{
+  "url": "http://127.0.0.1:8081",
+  "date": "2026-12-04T22:52:06.887Z",
+  "contrast": {
+    "light": {
+      "bodyText": 17.06,
+      "sidebarText": 12.02,
+      "activeNavigation": 17.06,
+      "secondaryControl": 4.76,
+      "mutedText": 4.55
+    },
+    "dark": {
+      "bodyText": 19.06,
+      "sidebarText": 12.79,
+      "activeNavigation": 18.14,
+      "secondaryControl": 6.55,
+      "mutedText": 7.76
+    },
+    "minimumExpected": 4.5
+  },
+  "keyboard": {
+    "skipLink": {
+      "focused": true,
+      "visible": true
+    },
+    "commandPalette": true
+  },
+  "mobile": {
+    "viewportWidth": 390,
+    "documentWidth": 390,
+    "horizontalOverflow": false
+  },
+  "naming": {
+    "visibleButtons": 36,
+    "buttonsWithoutAccessibleName": 0,
+    "visibleInputs": 8,
+    "inputsWithoutAccessibleName": 0
+  },
+  "limitations": [
+    "Automated spot-check only; it is not a complete WCAG audit.",
+    "Canvas/SVG internals, every modal, dense table traversal and screen-reader output require separate validation."
+  ]
+}
