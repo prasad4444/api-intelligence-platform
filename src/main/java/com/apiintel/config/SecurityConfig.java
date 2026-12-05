@@ -1,11 +1,14 @@
 package com.apiintel.config;
 
 import com.apiintel.diagnostics.ApiRequestLog;
+import com.apiintel.security.PasswordChangeSessionFilter;
+import com.apiintel.security.PlatformUserService;
 import org.springframework.context.annotation.*;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.*;
 
 @Configuration
@@ -17,8 +20,15 @@ public class SecurityConfig {
     return new BCryptPasswordEncoder();
   }
 
+  /** Rejects sessions created before the user's last password change. */
   @Bean
-  SecurityFilterChain security(HttpSecurity http) throws Exception {
+  PasswordChangeSessionFilter passwordChangeSessionFilter(PlatformUserService users) {
+    return new PasswordChangeSessionFilter(users);
+  }
+
+  @Bean
+  SecurityFilterChain security(HttpSecurity http,
+      PasswordChangeSessionFilter passwordChangeSessionFilter) throws Exception {
     return http
       .authorizeHttpRequests(a ->
         a
@@ -28,6 +38,8 @@ public class SecurityConfig {
             "/assets/**",
             "/api/csrf",
             "/api/oauth/callback",
+            "/api/auth/forgot-password",
+            "/api/auth/reset-password",
             "/error"
           )
           .permitAll()
@@ -71,6 +83,9 @@ public class SecurityConfig {
           )
         )
       )
+      // After authentication is established, so the filter can compare the
+      // session's creation time with the user's password_updated_at.
+      .addFilterAfter(passwordChangeSessionFilter, UsernamePasswordAuthenticationFilter.class)
       .build();
   }
 }

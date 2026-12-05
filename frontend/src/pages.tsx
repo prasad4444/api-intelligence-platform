@@ -1,6 +1,7 @@
 import AiTools from "./AiTools";
+import GitHubPostman from "./GitHubPostman";
 import { PersonalConnections, AdminUsers } from "./PersonalConnections";
-import { importAiCurl, exportAiCurl } from "./ai-curl";
+import { importAiCurl, exportAiCurl, importLiveAiCurl, type LiveAiCurlImport } from "./ai-curl";
 import UsageHistory from "./UsageHistory";
 import EndpointBrowser from "./EndpointBrowser";
 import SwaggerPreview from "./SwaggerPreview";
@@ -18,7 +19,13 @@ import {
   Download,
   Upload,
   GitBranch,
+  GitCommit,
+  GitPullRequest,
   Check,
+  CheckCircle2,
+  XCircle,
+  Circle,
+  X,
   Copy,
   PlugZap,
   ShieldCheck,
@@ -26,6 +33,18 @@ import {
   ArrowRight,
   Send,
   KeyRound,
+  FlaskConical,
+  ListChecks,
+  Users,
+  CalendarDays,
+  FileCode2,
+  File,
+  Folder,
+  History,
+  Layers,
+  HeartPulse,
+  Bot,
+  Wrench,
 } from "lucide-react";
 import yaml from "js-yaml";
 import { diffLines } from "diff";
@@ -45,8 +64,14 @@ import {
   Records,
   JsonView,
   Field,
-  Empty,
   Editor,
+  PageHeader,
+  Stat,
+  Tabs,
+  EmptyState,
+  ErrorState,
+  VirtualList,
+  SearchField,
 } from "./components";
 import type { PageProps } from "./App";
 const initialSpec = `openapi: 3.0.3
@@ -117,24 +142,21 @@ export function Workspace({ data, spec, run, selectSpec, setPage, roles, explore
     try{const saved=await run(()=>post("/workspace/"+spec.id+"/"+(kind==="draft"?"draft":kind==="collection"?"collection":"approval"),{expectedRevision:spec.revision,...(["IN_REVIEW","APPROVED"].includes(kind)?{status:kind}:{})}), kind === "collection" ? ["collections"] : ["specs"]);if(saved){setActionMessage(kind==="collection"?`Collection ready: ${saved.name}. ${saved.item?.length||0} requests available in Request Studio.`:kind==="draft"?"Contract is now an editable draft.":kind==="IN_REVIEW"?"Review requested for the saved contract.":"Contract approved.");setCollectionReady(kind==="collection");}}
     finally{setActionBusy(false);}
   }
+  const statusTone = isHistorical ? "neutral" : spec?.status === "APPROVED" ? "green" : spec?.status === "IN_REVIEW" ? "blue" : spec?.status === "REJECTED" ? "red" : "neutral";
   return (
     <>
-      <div className="contract-header panel">
-        <div><small className="eyebrow">CONTRACT REVISION</small><h2>{active?.name || "New API contract"}</h2>
-          <span className="muted">{active?.version || "Draft"} · revision {active?.revision || "—"} · {operations.length} operations</span>
-        </div>
-        <div className="toolbar">
-          <Badge>{isHistorical ? "HISTORICAL" : spec?.status || "DRAFT"}</Badge>
-          <button disabled={!spec} onClick={() => spec && run(async () => {
+      <PageHeader
+        eyebrow="Development · API Workspace"
+        title={active?.name || "New API contract"}
+        description={`${active?.version || "Draft"} · revision ${active?.revision || "—"} · ${operations.length} operations`}
+        actions={<>
+          <Badge tone={statusTone}>
+            {isHistorical ? "HISTORICAL" : spec?.status || "DRAFT"}
+          </Badge>
+          <button disabled={!spec} title={!spec ? "Select a saved contract first" : undefined} onClick={() => spec && run(async () => {
             const records = await request("/records/specs/" + encodeURIComponent(spec.id) + "/versions");
             setHistory({id: spec.id, records});
           }, [])}>Load revision history</button>
-          {history?.id === spec?.id && history && <select aria-label="Contract revision" value={isHistorical ? active?.revision : ""} onChange={e => {
-            setHistorical(history.records.find(record => String(record.revision) === e.target.value));
-          }}><option value="">Latest revision</option>
-            {history.records.filter(record => record.revision !== spec?.revision).map(record =>
-              <option key={record.revision} value={record.revision}>Revision {record.revision} · {record.version}</option>)}
-          </select>}
           <label className="button"><Upload size={15} /> Upload & prepare
             <input type="file" accept=".json,.yaml,.yml" hidden onChange={async e => {
               const file = e.target.files?.[0]; e.target.value = "";
@@ -145,11 +167,26 @@ export function Workspace({ data, spec, run, selectSpec, setPage, roles, explore
               if (saved) {selectSpec?.(saved.id);setTab("Explore");setActionMessage("Upload prepared: linked collection and test drafts are ready.");}
             }} />
           </label>
+        </>}
+      />
+      {history?.id === spec?.id && history && (
+        <div className="toolbar">
+          <span className="section-label">Revision</span>
+          <select aria-label="Contract revision" value={isHistorical ? active?.revision : ""} onChange={e => {
+            setHistorical(history.records.find(record => String(record.revision) === e.target.value));
+          }}><option value="">Latest revision</option>
+            {history.records.filter(record => record.revision !== spec?.revision).map(record =>
+              <option key={record.revision} value={record.revision}>Revision {record.revision} · {record.version}</option>)}
+          </select>
+          {isHistorical && <span className="muted">Viewing a historical revision. Editing, review and collection actions are disabled.</span>}
         </div>
-      </div>
-      <div className="contract-nav toolbar" role="tablist" aria-label="Contract views">
-        {["Explore", "Source", "Changes", "Governance"].map(view =>
-          <button key={view} role="tab" aria-selected={tab === view} onClick={() => setTab(view)}>{view}</button>)}
+      )}
+      <div className="toolbar spread" aria-label="Contract views">
+        <Tabs
+          tabs={["Explore", "Source", "Changes", "Governance"].map((view) => ({ id: view, label: view }))}
+          active={tab}
+          onChange={setTab}
+        />
         {tab === "Explore" && <button className="contract-split" aria-pressed={split} onClick={() => setSplit(!split)}>Split source</button>}
       </div>
       {actionMessage && <div className="workspace-action-message" aria-live="polite">{actionMessage}{collectionReady&&<button onClick={()=>setPage("Request Studio")}>Open Request Studio</button>}</div>}
@@ -173,6 +210,7 @@ export function Workspace({ data, spec, run, selectSpec, setPage, roles, explore
             <button
               className="primary"
               disabled={!previewReady || isHistorical}
+              title={!previewReady ? "Fix the contract source first" : isHistorical ? "Historical revisions are read-only" : undefined}
               onClick={() => run(async () => {
                 const saved = await post("/workspace/import", { source });
                 selectSpec?.(saved.id);
@@ -183,6 +221,7 @@ export function Workspace({ data, spec, run, selectSpec, setPage, roles, explore
               Import contract
             </button>
             <button disabled={!previewReady || !spec || isHistorical}
+              title={!previewReady ? "Fix the contract source first" : !spec ? "Select a saved contract first" : isHistorical ? "Historical revisions are read-only" : undefined}
               onClick={() => run(async () => {
                 const saved = await save("specs", {
                   ...spec, source, document: preview, name: preview?.info?.title || "API",
@@ -217,16 +256,19 @@ export function Workspace({ data, spec, run, selectSpec, setPage, roles, explore
       </div>
       {tab === "Changes" && <Panel title="Compare complete contract files"><ContractCompare source={source} document={preview} contracts={data.specs||[]} currentId={spec?.id} onOperation={openOperation}/></Panel>}
       {tab !== "Changes" && <div hidden={tab !== "Governance" && isHistorical}>
-        <Panel title="Contract review">
+        <Panel
+          title="Contract review"
+          action={<Badge tone={statusTone}>{isHistorical ? "HISTORICAL" : spec?.status || "DRAFT"}</Badge>}
+        >
           <h2>{preview?.info?.title || "Enter a valid API contract"}</h2>
           <p className="muted">
             Version {preview?.info?.version || "—"} · {operations.length} operations
           </p>
           <div className="toolbar">
-            <button disabled={!spec||isHistorical||dirty||actionBusy||!canEdit} title={dirty?"Save the current YAML first":"Return the selected saved contract to DRAFT"} onClick={()=>void action("draft")}>Edit as draft</button>
-            <button disabled={!spec||isHistorical||dirty||actionBusy||!canEdit||!["DRAFT","REJECTED"].includes(spec?.status||"DRAFT")} onClick={()=>void action("IN_REVIEW")}>Request review</button>
-            <button disabled={!spec||isHistorical||dirty||actionBusy||!canApprove||spec.status!=="IN_REVIEW"} title={!canApprove?"Reviewer or administrator role required":"Approve the contract currently in review"} onClick={()=>void action("APPROVED")}><Check size={15}/> Approve</button>
-            <button disabled={!spec||isHistorical||dirty||actionBusy||!canCollect} onClick={()=>void action("collection")}>Create collection</button>
+            <button disabled={!spec||isHistorical||dirty||actionBusy||!canEdit} title={dirty?"Save the current YAML first":!spec?"Select a saved contract first":isHistorical?"Historical revisions are read-only":!canEdit?"Developer or administrator role required":"Return the selected saved contract to DRAFT"} onClick={()=>void action("draft")}>Edit as draft</button>
+            <button disabled={!spec||isHistorical||dirty||actionBusy||!canEdit||!["DRAFT","REJECTED"].includes(spec?.status||"DRAFT")} title={dirty?"Save the current YAML first":!["DRAFT","REJECTED"].includes(spec?.status||"DRAFT")?"Only draft or rejected contracts can request review":undefined} onClick={()=>void action("IN_REVIEW")}>Request review</button>
+            <button disabled={!spec||isHistorical||dirty||actionBusy||!canApprove||spec.status!=="IN_REVIEW"} title={!canApprove?"Reviewer or administrator role required":spec?.status!=="IN_REVIEW"?"Only contracts in review can be approved":"Approve the contract currently in review"} onClick={()=>void action("APPROVED")}><Check size={15}/> Approve</button>
+            <button disabled={!spec||isHistorical||dirty||actionBusy||!canCollect} title={dirty?"Save the current YAML first":!canCollect?"Developer, tester or administrator role required":undefined} onClick={()=>void action("collection")}>Create collection</button>
           </div>
           {dirty&&<p className="workspace-dirty-message">You are previewing unsaved YAML. Import as a new API or save the selected contract before using review and collection actions.</p>}
           <button onClick={() => run(async () => setResult(await post("/workspace/lint", {source})), [])}>Lint</button>
@@ -267,7 +309,9 @@ export function TestLibrary({ data, spec, run, edit, reload }: PageProps) {
     [base, setBase] = useState("https://httpbin.org"),
     [executionVariables, setExecutionVariables] = useState("{}"),
     [testEnvironmentId, setTestEnvironmentId] = useState(""),
-    [tab, setTab] = useState("Cases");
+    [tab, setTab] = useState("Cases"),
+    [sortKey, setSortKey] = useState<"title" | "status" | "lastRun">("title"),
+    [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   useEffect(() => { setSelected([]); setResult(null); }, [spec?.id]);
   const scoped = (kind: string) => (data[kind] || []).filter(row => (!row.contractHash || !spec?.contractHash || row.contractHash===spec.contractHash) && (row.specId === spec?.id || (!row.specId && (row.caseIds || []).some((id: string) => data.tests?.some(t => t.id === id && t.specId === spec?.id)))));
   useEffect(()=>{const environment=data.environments?.find(e=>e.id===testEnvironmentId);const value=environment?.values?.find((v:Row)=>v.key==="baseUrl"&&v.enabled!==false&&!v.secret)?.value;if(value)setBase(value);},[testEnvironmentId,data.environments]);
@@ -284,68 +328,107 @@ export function TestLibrary({ data, spec, run, edit, reload }: PageProps) {
       (!type || t.type === type) &&
       pretty(t).toLowerCase().includes(search.toLowerCase()),
   );
+  // Execution evidence comes only from real runs, newest first. A case with
+  // no run is "Not run yet" — never shown as passed.
+  const scopedRuns = (data.runs || []).filter(r => r.specId === spec?.id || visibleIds.has(r.caseId));
+  const lastRunByCase = new Map<string, Row>();
+  for (const r of scopedRuns) {
+    if (!lastRunByCase.has(r.caseId)) lastRunByCase.set(r.caseId, r);
+  }
+  const passedRuns = scopedRuns.filter(r => r.status === "PASS").length;
+  const failedRuns = scopedRuns.filter(r => r.status === "FAIL").length;
+  const neverRun = scoped("tests").filter(t => !lastRunByCase.has(t.id)).length;
+  const evidenceTone = (status: string) =>
+    status === "PASS" || status === "Passed" ? "green" : status === "FAIL" || status === "Failed" ? "red" : "neutral";
+  const evidenceLabel = (status: string) =>
+    status === "PASS" ? "Passed" : status === "FAIL" ? "Failed" : status;
+  const sortValue = (r: Row) =>
+    sortKey === "title" ? String(r.title || "") : sortKey === "status" ? String(r.status || "") : String(lastRunByCase.get(r.id)?.updatedAt || "");
+  const sortedRows = [...rows].sort((a, b) => {
+    const va = sortValue(a), vb = sortValue(b);
+    return sortDir === "asc" ? va.localeCompare(vb) : vb.localeCompare(va);
+  });
+  function toggleSort(key: "title" | "status" | "lastRun") {
+    if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else { setSortKey(key); setSortDir("asc"); }
+  }
+  function newManualCase() {
+    edit("tests", {
+      title: "Manual test",
+      specId: spec?.id,
+      specRevision: spec?.revision,
+      type: "positive",
+      priority: "Medium",
+      status: "Draft",
+      operation: "GET /get",
+      tags: [],
+      steps: [],
+      request: {
+        method: "GET",
+        url: "{{baseUrl}}/get",
+        headers: {},
+        body: "",
+      },
+      expectedStatus: 200,
+      expectedBodyContains: "",
+    });
+  }
+  const sortHeader = (key: "title" | "status" | "lastRun", label: string) => (
+    <button className="linkish" aria-label={"Sort by " + label} onClick={() => toggleSort(key)}>
+      {label} {sortKey === key ? (sortDir === "asc" ? "↑" : "↓") : ""}
+    </button>
+  );
   return (
     <>
-      <TestGeneration data={data} spec={spec} reload={reload}/>
-      <div className="toolbar spread">
-        <div className="tabs">
-          {["Cases", "Suites", "Plans", "Runs"].map((t) => (
-            <button
-              className={tab === t ? "selected" : ""}
-              key={t}
-              onClick={() => setTab(t)}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-        <div className="toolbar">
-          <button
-            onClick={() =>
-              edit("tests", {
-                title: "Manual test",
-                specId: spec?.id,
-                specRevision: spec?.revision,
-                type: "positive",
-                priority: "Medium",
-                status: "Draft",
-                operation: "GET /get",
-                tags: [],
-                steps: [],
-                request: {
-                  method: "GET",
-                  url: "{{baseUrl}}/get",
-                  headers: {},
-                  body: "",
-                },
-                expectedStatus: 200,
-                expectedBodyContains: "",
-              })
-            }
-          >
+      <PageHeader
+        eyebrow="Quality · Test Library"
+        title="Test Library"
+        description={spec ? `Cases, suites, plans and execution evidence for ${spec.name || "the selected contract"}.` : "Select a contract to scope its cases, suites, plans and runs."}
+        actions={<>
+          <button onClick={newManualCase}>
             <Plus size={15} /> Manual case
           </button>
           <button
             className="primary"
             disabled={!spec}
+            title={!spec ? "Select a saved contract first" : undefined}
             onClick={() => run(() => post("/tests/generate/" + spec!.id))}
           >
             <Sparkles size={16} /> Generate from API
           </button>
-        </div>
+        </>}
+      />
+      <TestGeneration data={data} spec={spec} reload={reload}/>
+      <div className="stat-grid">
+        <Stat label="Cases" value={scoped("tests").length} icon={<FlaskConical size={16} />} />
+        <Stat label="Executed runs" value={scopedRuns.length} icon={<Play size={16} />} />
+        <Stat label="Passed runs" value={passedRuns} tone={passedRuns ? "green" : "neutral"} icon={<CheckCircle2 size={16} />} />
+        <Stat label="Failed runs" value={failedRuns} tone={failedRuns ? "red" : "neutral"} icon={<XCircle size={16} />} />
+        <Stat label="Never run" value={neverRun} tone={neverRun ? "amber" : "neutral"} icon={<Circle size={16} />} delta={neverRun ? "No execution evidence yet" : undefined} />
       </div>
+      <Tabs
+        tabs={[
+          { id: "Cases", label: "Cases", count: scoped("tests").length },
+          { id: "Suites", label: "Suites", count: scoped("suites").length },
+          { id: "Plans", label: "Plans", count: scoped("plans").length },
+          { id: "Runs", label: "Runs", count: scopedRuns.length },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
       {tab === "Cases" ? (
-        <Panel>
-          <Field label="Saved execution environment"><select aria-label="Test execution environment" value={testEnvironmentId} onChange={e=>setTestEnvironmentId(e.target.value)}><option value="">Session variables only</option>{(data.environments||[]).filter(e=>e.scope==="environment").map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
-          <Field label="Execution variables (session only, JSON)"><input aria-label="Execution variables" type="password" value={executionVariables} onChange={e=>setExecutionVariables(e.target.value)} placeholder='{"bearerToken":"..."}' autoComplete="off"/></Field>
+        <Panel title="Cases" action={<Badge>{rows.length} shown</Badge>}>
+          <div className="two-cols compact">
+            <Field label="Saved execution environment"><select aria-label="Test execution environment" value={testEnvironmentId} onChange={e=>setTestEnvironmentId(e.target.value)}><option value="">Session variables only</option>{(data.environments||[]).filter(e=>e.scope==="environment").map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+            <Field label="Execution variables (session only, JSON)"><input aria-label="Execution variables" type="password" value={executionVariables} onChange={e=>setExecutionVariables(e.target.value)} placeholder='{"bearerToken":"..."}' autoComplete="off"/></Field>
+          </div>
           <div className="toolbar">
-            <input
-              aria-label="Search test cases"
-              placeholder="Search API, operation, tag, Jira key…"
+            <SearchField
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={setSearch}
+              placeholder="Search API, operation, tag, Jira key…"
             />
-            <select value={type} onChange={(e) => setType(e.target.value)}>
+            <select aria-label="Test type" value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">All types</option>
               {["positive", "negative", "boundary", "security"].map((t) => (
                 <option key={t}>{t}</option>
@@ -357,6 +440,7 @@ export function TestLibrary({ data, spec, run, edit, reload }: PageProps) {
               onChange={(e) => setBase(e.target.value)}
             />
             <button
+              title={selectedIds.length === 0 ? "Select at least one case first" : undefined}
               onClick={() =>
                 run(async () => {
                   const results = [];
@@ -376,75 +460,130 @@ export function TestLibrary({ data, spec, run, edit, reload }: PageProps) {
             values and expected statuses before execution. Regeneration
             preserves existing edits.
           </p>
-          <Records
-            rows={rows}
-            columns={["title", "type", "priority", "status", "specRevision", "linkedJiraKey"]}
-            onEdit={(r) => edit("tests", r)}
-            actions={(r) => (
-              <>
-                <input
-                  aria-label={"Select " + r.title}
-                  type="checkbox"
-                  checked={selected.includes(r.id)}
-                  onChange={(e) =>
-                    setSelected((s) =>
-                      e.target.checked
-                        ? [...s, r.id]
-                        : s.filter((id) => id !== r.id),
-                    )
-                  }
-                />
-                <button
-                  onClick={() =>
-                    run(async () =>
-                      setResult(
-                        await post("/tests/" + r.id + "/run", executionEnv()),
-                      ),
-                    )
-                  }
-                >
-                  <Play size={13} />
-                </button>
-                <button
-                  title="Clone"
-                  onClick={() => {
-                    const c: Row = { ...r, title: r.title + " (copy)" };
-                    delete c.id;
-                    delete c.revision;
-                    delete c.fingerprint;
-                    edit("tests", c);
-                  }}
-                >
-                  <Copy size={13} />
-                </button>
-                <button
-                  onClick={() =>
-                    run(async () =>
-                      setResult(
-                        await request("/records/tests/" + r.id + "/versions"),
-                      ),
-                    )
-                  }
-                >
-                  History
-                </button>
-                <button
-                  onClick={() =>
-                    run(() =>
-                      post(
-                        "/records/tests/" +
-                          r.id +
-                          "/restore/" +
-                          prompt("Revision to restore", "1"),
-                      ),
-                    )
-                  }
-                >
-                  Restore
-                </button>
-              </>
-            )}
-          />
+          {rows.length === 0 ? (
+            <EmptyState
+              title={search || type ? "No cases match your filters" : "No test cases yet"}
+              body={search || type ? "Try a different search or type — or clear the filters to see every case." : "Generate cases from the selected API, or add a manual case."}
+              action={search || type
+                ? <button onClick={() => { setSearch(""); setType(""); }}>Clear search and filters</button>
+                : <button className="primary" onClick={newManualCase}><Plus size={15} /> Manual case</button>}
+            />
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th aria-label="Select"><span className="muted">{selectedIds.length} selected</span></th>
+                    <th aria-sort={sortKey === "title" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>{sortHeader("title", "Case")}</th>
+                    <th>Type</th>
+                    <th>Priority</th>
+                    <th aria-sort={sortKey === "status" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>{sortHeader("status", "Status")}</th>
+                    <th aria-sort={sortKey === "lastRun" ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>{sortHeader("lastRun", "Last run")}</th>
+                    <th>Jira</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedRows.map((r) => {
+                    const lastRun = lastRunByCase.get(r.id);
+                    return (
+                      <tr key={r.id}>
+                        <td>
+                          <input
+                            aria-label={"Select " + r.title}
+                            type="checkbox"
+                            checked={selected.includes(r.id)}
+                            onChange={(e) =>
+                              setSelected((s) =>
+                                e.target.checked
+                                  ? [...s, r.id]
+                                  : s.filter((id) => id !== r.id),
+                              )
+                            }
+                          />
+                        </td>
+                        <td title={String(r.title || "")}>
+                          <button className="linkish" style={{ display: "block", textAlign: "left", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} onClick={() => edit("tests", r)}>{r.title}</button>
+                          <div><code className="muted" title={String(r.operation || "")}>{r.operation || "—"}</code></div>
+                        </td>
+                        <td>{r.type}</td>
+                        <td>{r.priority}</td>
+                        <td>
+                          <Badge tone={evidenceTone(String(r.status || ""))}>{r.status}</Badge>
+                        </td>
+                        <td>
+                          {lastRun ? (
+                            <>
+                              <Badge tone={evidenceTone(String(lastRun.status))}>{evidenceLabel(String(lastRun.status))}</Badge>
+                              <div className="muted"><small>{lastRun.updatedAt || ""}</small></div>
+                            </>
+                          ) : (
+                            <Badge tone="neutral">Not run yet</Badge>
+                          )}
+                        </td>
+                        <td title={String(r.linkedJiraKey || "")}>{r.linkedJiraKey || "—"}</td>
+                        <td>
+                          <div className="row-actions">
+                            <button
+                              title="Run case"
+                              aria-label={"Run " + r.title}
+                              onClick={() =>
+                                run(async () =>
+                                  setResult(
+                                    await post("/tests/" + r.id + "/run", executionEnv()),
+                                  ),
+                                )
+                              }
+                            >
+                              <Play size={13} />
+                            </button>
+                            <button
+                              title="Clone"
+                              aria-label={"Clone " + r.title}
+                              onClick={() => {
+                                const c: Row = { ...r, title: r.title + " (copy)" };
+                                delete c.id;
+                                delete c.revision;
+                                delete c.fingerprint;
+                                edit("tests", c);
+                              }}
+                            >
+                              <Copy size={13} />
+                            </button>
+                            <button
+                              onClick={() =>
+                                run(async () =>
+                                  setResult(
+                                    await request("/records/tests/" + r.id + "/versions"),
+                                  ),
+                                )
+                              }
+                            >
+                              History
+                            </button>
+                            <button
+                              onClick={() =>
+                                run(() =>
+                                  post(
+                                    "/records/tests/" +
+                                      r.id +
+                                      "/restore/" +
+                                      prompt("Revision to restore", "1"),
+                                  ),
+                                )
+                              }
+                            >
+                              Restore
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
           <div className="toolbar">
             <a className="button" href="/api/tests/workbook">
               Excel export
@@ -502,18 +641,32 @@ export function TestLibrary({ data, spec, run, edit, reload }: PageProps) {
           </div>
         </Panel>
       ) : tab === "Runs" ? (
-        <Panel title="Execution history">
-          <RunComparison runs={(data.runs || []).filter(r => r.specId === spec?.id || visibleIds.has(r.caseId))} />
-          <Records
-            rows={(data.runs || []).filter(r => r.specId === spec?.id || visibleIds.has(r.caseId))}
-            columns={["caseId", "caseRevision", "status", "updatedAt"]}
-            actions={(r) => (
-              <button onClick={() => setResult(r)}>Details</button>
-            )}
-          />
+        <Panel title="Execution history" action={<Badge>{scopedRuns.length} runs</Badge>}>
+          <RunComparison runs={scopedRuns} />
+          {scopedRuns.length === 0 ? (
+            <EmptyState
+              title="No executions yet"
+              body="Run a case or a suite to see execution evidence here. Cases that have never run are never shown as passed."
+              action={<button onClick={() => setTab("Cases")}>Go to cases</button>}
+            />
+          ) : (
+            <VirtualList
+              items={scopedRuns}
+              rowHeight={56}
+              renderRow={(r) => (
+                <div style={{ display: "flex", alignItems: "center", gap: 12, height: "100%", borderBottom: "1px solid var(--border)", padding: "0 4px" }}>
+                  <Badge tone={evidenceTone(String(r.status))}>{evidenceLabel(String(r.status))}</Badge>
+                  <code title={String(r.caseId || "")} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{r.caseId}</code>
+                  <span className="muted"><small>rev {r.caseRevision ?? "—"}</small></span>
+                  <span className="muted"><small>{r.updatedAt || ""}</small></span>
+                  <button onClick={() => setResult(r)}>Details</button>
+                </div>
+              )}
+            />
+          )}
         </Panel>
       ) : (
-        <Panel title={tab}>
+        <Panel title={tab} action={<Badge>{scoped(tab.toLowerCase()).length}</Badge>}>
           <Records
             rows={scoped(tab.toLowerCase())}
             columns={["name", "sprint", "caseIds"]}
@@ -562,15 +715,17 @@ export function Capacity({ data, run, edit }: PageProps) {
   const [sprintId, setSprint] = useState(""),
     [capacity, setCapacity] = useState<Row[]>([]),
     [tab, setTab] = useState("Matrix"),
-    [report, setReport] = useState<unknown>(null);
+    [report, setReport] = useState<unknown>(null),
+    [loadError, setLoadError] = useState(""),
+    [reloadTick, setReloadTick] = useState(0);
   const sprint =
     data.sprints?.find((s) => s.id === sprintId) || data.sprints?.[0];
   useEffect(() => {
     if (sprint)
       request("/capacity/" + sprint.id)
-        .then(setCapacity)
-        .catch((e) => setReport(String(e)));
-  }, [sprint, data.team, data.leaves, data.holidays, data.stories]);
+        .then((rows) => { setCapacity(rows); setLoadError(""); })
+        .catch((e) => setLoadError(String(e)));
+  }, [sprint, data.team, data.leaves, data.holidays, data.stories, reloadTick]);
   const defaults: Record<string, Row> = {
     team: {
       name: "New member",
@@ -604,20 +759,35 @@ export function Capacity({ data, run, edit }: PageProps) {
       tester: "",
     },
   };
+  const devTeam = capacity.filter((r) => r.role === "Dev");
+  const testTeam = capacity.filter((r) => r.role === "Test");
+  const devCapacity = devTeam.reduce((s, r) => s + r.capacity, 0);
+  const devCommitted = devTeam.reduce((s, r) => s + r.committed, 0);
+  const testCapacity = testTeam.reduce((s, r) => s + r.capacity, 0);
+  const testCommitted = testTeam.reduce((s, r) => s + r.committed, 0);
+  const overCapacity = capacity.filter((r) => r.utilization > 100);
   return (
     <>
+      <PageHeader
+        eyebrow="Development · Team Capacity"
+        title="Team Capacity"
+        description={sprint ? `${sprint.name} · ${sprint.start} — ${sprint.end} · ${sprint.hoursPerPoint || 8} hours per point` : "Pick a sprint to see who is available and what is committed."}
+      />
       <div className="toolbar spread">
-        <select
-          aria-label="Sprint"
-          value={sprint?.id || ""}
-          onChange={(e) => setSprint(e.target.value)}
-        >
-          {data.sprints?.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} · {s.start} — {s.end}
-            </option>
-          ))}
-        </select>
+        <div className="toolbar">
+          <span className="section-label">Sprint</span>
+          <select
+            aria-label="Sprint"
+            value={sprint?.id || ""}
+            onChange={(e) => setSprint(e.target.value)}
+          >
+            {data.sprints?.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} · {s.start} — {s.end}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="toolbar">
           <a className="button" href="/api/capacity/workbook/template">
             <Download size={15} /> Download template
@@ -674,40 +844,42 @@ export function Capacity({ data, run, edit }: PageProps) {
           </button>
         </div>
       </div>
-      <div className="stats-grid">
-        {["Dev", "Test"]
-          .flatMap((role) => {
-            const team = capacity.filter((r) => r.role === role);
-            return [
-              [role + " capacity", team.reduce((s, r) => s + r.capacity, 0)],
-              [role + " committed", team.reduce((s, r) => s + r.committed, 0)],
-            ];
-          })
-          .map(([l, v]) => (
-            <Panel key={l}>
-              <small className="muted">{l} · points</small>
-              <div className="stat-value">{Number(v).toFixed(1)}</div>
-            </Panel>
-          ))}
+      <div className="stat-grid">
+        <Stat label="Dev capacity · points" value={devCapacity.toFixed(1)} icon={<Users size={16} />} />
+        <Stat label="Dev committed · points" value={devCommitted.toFixed(1)} tone={devCommitted > devCapacity ? "red" : "neutral"} delta={devCommitted > devCapacity ? "Over capacity" : undefined} />
+        <Stat label="Test capacity · points" value={testCapacity.toFixed(1)} icon={<Users size={16} />} />
+        <Stat label="Test committed · points" value={testCommitted.toFixed(1)} tone={testCommitted > testCapacity ? "red" : "neutral"} delta={testCommitted > testCapacity ? "Over capacity" : undefined} />
       </div>
-      <div className="tabs">
-        {["Matrix", "Stories", "Team", "Sprints", "Leaves", "Holidays"].map(
-          (t) => (
-            <button
-              className={tab === t ? "selected" : ""}
-              key={t}
-              onClick={() => setTab(t)}
-            >
-              {t}
-            </button>
-          ),
-        )}
-      </div>
+      {loadError && (
+        <ErrorState
+          title="Capacity could not be loaded"
+          detail={loadError}
+          retry={() => { setLoadError(""); setReloadTick((t) => t + 1); }}
+        />
+      )}
+      {overCapacity.length > 0 && (
+        <p role="status">
+          <Badge tone="red">{overCapacity.length} over capacity</Badge>{" "}
+          <span className="muted">
+            {overCapacity.map((r) => r.name).join(", ")} {overCapacity.length === 1 ? "is" : "are"} committed above 100% utilisation in this sprint.
+          </span>
+        </p>
+      )}
+      <Tabs
+        tabs={["Matrix", "Stories", "Team", "Sprints", "Leaves", "Holidays"].map((t) => ({
+          id: t,
+          label: t,
+          count: t === "Matrix" ? undefined : (data[t.toLowerCase()] || []).length,
+        }))}
+        active={tab}
+        onChange={setTab}
+      />
       {tab === "Matrix" ? (
         <>
-          <Panel title="Capacity vs. commitment">
+          <Panel title="Capacity vs. commitment" action={<Badge tone={overCapacity.length ? "red" : "green"}>{overCapacity.length ? overCapacity.length + " over" : "Within capacity"}</Badge>}>
             <button
               disabled={!sprint}
+              title={!sprint ? "Select a sprint first" : undefined}
               onClick={() =>
                 run(async () =>
                   setReport(await post("/capacity/" + sprint!.id + "/notify")),
@@ -720,70 +892,92 @@ export function Capacity({ data, run, edit }: PageProps) {
               Points = available hours ÷ {sprint?.hoursPerPoint || 8} hours per
               point. Weekends, leave and regional holidays reduce availability.
             </p>
-            <Records
-              rows={capacity}
-              columns={[
-                "name",
-                "role",
-                "region",
-                "hours",
-                "capacity",
-                "committed",
-                "utilization",
-              ]}
-            />
-            {capacity.map((r) => (
-              <div className="capacity-bar" key={r.name}>
-                <span>{r.name}</span>
-                <div className="progress">
-                  <i
-                    className={r.utilization > 100 ? "over" : ""}
-                    style={{ width: Math.min(r.utilization, 100) + "%" }}
-                  />
-                </div>
-                <Badge tone={r.utilization > 100 ? "red" : "green"}>
-                  {r.utilization}%
-                </Badge>
-              </div>
-            ))}
+            {capacity.length === 0 && !loadError ? (
+              <EmptyState
+                title="No capacity rows for this sprint"
+                body="Add team members, sprints, leaves and holidays — or upload the Excel workbook — and the matrix fills in here."
+              />
+            ) : (
+              <>
+                <Records
+                  rows={capacity}
+                  columns={[
+                    "name",
+                    "role",
+                    "region",
+                    "hours",
+                    "capacity",
+                    "committed",
+                    "utilization",
+                  ]}
+                />
+                {capacity.map((r) => (
+                  <div className="capacity-bar" key={r.name}>
+                    <span>{r.name}</span>
+                    <div className="progress">
+                      <i
+                        className={r.utilization > 100 ? "over" : ""}
+                        style={{ width: Math.min(r.utilization, 100) + "%" }}
+                      />
+                    </div>
+                    <Badge tone={r.utilization > 100 ? "red" : "green"}>
+                      {r.utilization}%
+                    </Badge>
+                  </div>
+                ))}
+              </>
+            )}
           </Panel>
           <Panel title="Availability heatmap">
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Team member</th>
-                    {capacity[0]?.days.map((d: Row) => (
-                      <th key={d.date}>{d.date.slice(5)}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {capacity.map((r) => (
-                    <tr key={r.name}>
-                      <td>{r.name}</td>
-                      {r.days.map((d: Row) => (
-                        <td key={d.date}>
-                          <div
-                            title={d.date + " · " + d.reason}
-                            className={
-                              "heat-cell " +
-                              (d.hours ? "available" : "unavailable")
-                            }
-                          >
-                            {d.hours || "—"}
-                          </div>
-                        </td>
+            <p className="muted">
+              <span className="heat-cell available" style={{ display: "inline-block", width: 18, height: 18, verticalAlign: "middle" }}>8</span>{" "}
+              Available hours ·{" "}
+              <span className="heat-cell unavailable" style={{ display: "inline-block", width: 18, height: 18, verticalAlign: "middle" }}>—</span>{" "}
+              Unavailable — hover a day for the reason.
+            </p>
+            {capacity.length === 0 && !loadError ? (
+              <EmptyState
+                title="No availability to show"
+                body="The heatmap appears once capacity rows exist for the selected sprint."
+              />
+            ) : (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Team member</th>
+                      {capacity[0]?.days.map((d: Row) => (
+                        <th key={d.date}>{d.date.slice(5)}</th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {capacity.map((r) => (
+                      <tr key={r.name}>
+                        <td>{r.name}</td>
+                        {r.days.map((d: Row) => (
+                          <td key={d.date}>
+                            <div
+                              title={d.date + " · " + d.reason}
+                              className={
+                                "heat-cell " +
+                                (d.hours ? "available" : "unavailable")
+                              }
+                            >
+                              {d.hours || "—"}
+                            </div>
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </Panel>
         </>
       ) : (
-        <Panel title={tab}>
+        <Panel title={tab} action={<Badge>{(data[tab.toLowerCase()] || []).length}</Badge>}>
           <Records
             rows={data[tab.toLowerCase()] || []}
             columns={Object.keys(defaults[tab.toLowerCase()])}
@@ -800,19 +994,113 @@ export function Capacity({ data, run, edit }: PageProps) {
     </>
   );
 }
-export function Jira({ data, run, edit, reload }: PageProps) {
+export function Jira({ data, run, edit, reload, setPage }: PageProps) {
   const [jql, setJql] = useState("project = DEMO ORDER BY updated DESC"),
     [result, setResult] = useState<unknown>(null),
     [selected, setSelected] = useState<string[]>([]),
     [jiraId, setJiraId] = useState(""),
-    [status, setStatus] = useState("To Do");
+    [status, setStatus] = useState("To Do"),
+    [storyFilter, setStoryFilter] = useState(""),
+    [statusFilter, setStatusFilter] = useState("All"),
+    [drawerStory, setDrawerStory] = useState<Row | null>(null),
+    [drawerStatus, setDrawerStatus] = useState("To Do");
   const personal = (data.connections || []).filter((c) => c.provider === "jira");
   const shared = data.integrations?.filter((c) => c.provider === "jira") || [];
   const connections = [...personal, ...shared];
   const connection = connections.find(c => c.id === jiraId) || personal.find(c => c.state === "CONNECTED") || connections.find(c => c.enabled) || connections[0];
+  const stories = data.stories || [];
+  const counts = (s: string) => stories.filter((r) => r.status === s).length;
+  const visibleStories = stories.filter((r) =>
+    (statusFilter === "All" || r.status === statusFilter) &&
+    (!storyFilter || pretty(r).toLowerCase().includes(storyFilter.toLowerCase())),
+  );
+  const statusTone = (s: string) =>
+    s === "Done" ? "green" : s === "In Progress" ? "amber" : "blue";
+  function openDrawer(r: Row) {
+    setDrawerStory(r);
+    setDrawerStatus(String(r.status || "To Do"));
+  }
+  useEffect(() => {
+    if (!drawerStory) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setDrawerStory(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerStory]);
+  function newLocalStory() {
+    edit("stories", {
+      key: "NEW-1",
+      summary: "New issue",
+      priority: "Medium",
+      status: "To Do",
+      sprint: "",
+      devPoints: 0,
+      testPoints: 0,
+    });
+  }
+  // Drawer relations are computed from data already on the page — nothing is
+  // invented. Acceptance criteria render only when the record carries them.
+  const drawerTests = drawerStory
+    ? (data.tests || []).filter((t) => t.linkedJiraKey === drawerStory.key)
+    : [];
+  const drawerRuns = drawerStory
+    ? (data.runs || []).filter((r) => r.id === drawerStory.runId || (drawerTests.some((t) => t.id === r.caseId) && r.status === "FAIL"))
+    : [];
+  const drawerApis = drawerTests.map((t) => {
+    const spec = (data.specs || []).find((s) => s.id === t.specId);
+    return { api: spec?.name || t.specId || "Unknown API", operation: t.operation || "—" };
+  });
+  const criteria = drawerStory?.acceptanceCriteria;
+  const criteriaItems: string[] = Array.isArray(criteria)
+    ? criteria.map((c: unknown) => String(c))
+    : typeof criteria === "string"
+      ? criteria.split("\n").map((s) => s.trim()).filter(Boolean)
+      : [];
+  const quickChecks = drawerStory
+    ? [
+        { ok: (Number(drawerStory.devPoints || 0) + Number(drawerStory.testPoints || 0)) > 0, label: "Points assigned", hint: "Dev and test points estimate the work." },
+        { ok: !!drawerStory.sprint, label: "Sprint assigned", hint: "Stories without a sprint are not scheduled." },
+        { ok: drawerTests.length > 0, label: "Linked tests", hint: "Tests carry the story key in their Jira link." },
+        { ok: !!(drawerStory.developer || drawerStory.tester), label: "Owner assigned", hint: "A developer or tester owns delivery." },
+        { ok: drawerStory.status !== "To Do" || drawerTests.length > 0, label: "Ready to start", hint: "In progress or backed by tests." },
+      ]
+    : [];
   return (
     <>
-      <PersonalConnections connections={personal} providerFilter="jira" onChange={() => void reload(["connections"])} />
+      <PageHeader
+        eyebrow="Development · Jira"
+        title="Jira"
+        description="Search live Jira issues and manage local sprint stories. Local stories are stored independently — live search and approved issue creation are configured in Integration Hub."
+        actions={<>
+          <button onClick={newLocalStory}>
+            <Plus size={15} /> New local story
+          </button>
+          <button
+            onClick={() =>
+              download(
+                "stories.csv",
+                "Key,Summary,Status\n" +
+                  (data.stories || [])
+                    .map((s) =>
+                      [s.key, s.summary, s.status]
+                        .map((v) => '"' + String(v).replace(/"/g, '""') + '"')
+                        .join(","),
+                    )
+                    .join("\n"),
+                "text/csv",
+              )
+            }
+          >
+            <Download size={15} /> Export CSV
+          </button>
+        </>}
+      />
+      <PersonalConnections connections={personal} providerFilter="jira" onChange={() => void reload(["connections"])} setPage={setPage} />
+      <div className="stat-grid">
+        <Stat label="To Do" value={counts("To Do")} tone="blue" icon={<ListChecks size={16} />} />
+        <Stat label="In Progress" value={counts("In Progress")} tone="amber" icon={<ListChecks size={16} />} />
+        <Stat label="Done" value={counts("Done")} tone="green" icon={<CheckCircle2 size={16} />} />
+        <Stat label="Selected" value={selected.length} delta={selected.length ? "Ready for bulk update" : undefined} />
+      </div>
       <Panel title="Jira search">
         {connections.length > 0 && <Field label="Jira connection">
           <select value={connection?.id || ""} onChange={event => setJiraId(event.target.value)}>
@@ -842,6 +1130,7 @@ export function Jira({ data, run, edit, reload }: PageProps) {
           />
           <button
             disabled={!connection?.enabled}
+            title={!connection?.enabled ? "Enable a Jira connection first" : undefined}
             onClick={() =>
               run(async () =>
                 setResult(
@@ -852,96 +1141,99 @@ export function Jira({ data, run, edit, reload }: PageProps) {
           >
             Run JQL
           </button>
-          <button disabled={!connection?.enabled} onClick={() => run(async () => {
+          <button disabled={!connection?.enabled} title={!connection?.enabled ? "Enable a Jira connection first" : undefined} onClick={() => run(async () => {
             const account = await post("/integrations/" + connection!.id + "/jira/check");
             setResult({ connectedAs: account.displayName });
           })}>Test Jira connection</button>
-          <button
-            onClick={() =>
-              edit("stories", {
-                key: "NEW-1",
-                summary: "New issue",
-                priority: "Medium",
-                status: "To Do",
-                sprint: "",
-                devPoints: 0,
-                testPoints: 0,
-              })
-            }
-          >
-            New local story
-          </button>
-          <button
-            onClick={() =>
-              download(
-                "stories.csv",
-                "Key,Summary,Status\n" +
-                  (data.stories || [])
-                    .map((s) =>
-                      [s.key, s.summary, s.status]
-                        .map((v) => '"' + String(v).replace(/"/g, '""') + '"')
-                        .join(","),
-                    )
-                    .join("\n"),
-                "text/csv",
-              )
-            }
-          >
-            Export CSV
-          </button>
         </div>
         <p className="muted">
           Local sprint stories are stored independently. Configure Jira in
           Integration Hub for live search and approved issue creation.
         </p>
       </Panel>
-      <div className="kanban">
-        {["To Do", "In Progress", "Done"].map((s) => (
-          <div className="kanban-column" key={s}>
-            <h3>
-              {s}{" "}
-              <Badge>
-                {data.stories?.filter((r) => r.status === s).length || 0}
-              </Badge>
-            </h3>
-            {data.stories
-              ?.filter((r) => r.status === s)
-              .map((r) => (
-                <article className="story-card" key={r.id}>
-                  <div className="toolbar spread">
-                    <small>{r.key}</small>
-                    <input
-                      type="checkbox"
-                      aria-label={"Select " + r.key}
-                      checked={selected.includes(r.id)}
-                      onChange={(e) =>
-                        setSelected((old) =>
-                          e.target.checked
-                            ? [...old, r.id]
-                            : old.filter((x) => x !== r.id),
-                        )
-                      }
-                    />
-                  </div>
-                  <button
-                    className="story-title"
-                    onClick={() => edit("stories", r)}
-                  >
-                    {r.summary}
-                  </button>
-                  <div className="toolbar spread">
-                    <Badge tone={r.priority === "High" ? "red" : "neutral"}>
-                      {r.priority}
-                    </Badge>
-                    <small>
-                      {r.devPoints || 0} Dev · {r.testPoints || 0} Test
-                    </small>
-                  </div>
-                </article>
-              ))}
+      <Panel title="Local sprint stories" action={<Badge>{visibleStories.length} shown</Badge>}>
+        <div className="toolbar">
+          <SearchField
+            value={storyFilter}
+            onChange={setStoryFilter}
+            placeholder="Filter stories by key or summary…"
+          />
+          <div className="toolbar" role="group" aria-label="Filter by status">
+            {["All", "To Do", "In Progress", "Done"].map((s) => (
+              <button
+                key={s}
+                className="chip"
+                aria-pressed={statusFilter === s}
+                onClick={() => setStatusFilter(s)}
+              >
+                {s} · {s === "All" ? stories.length : counts(s)}
+              </button>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+        {visibleStories.length === 0 ? (
+          <EmptyState
+            title={storyFilter || statusFilter !== "All" ? "No stories match this view" : "No local stories yet"}
+            body={storyFilter || statusFilter !== "All" ? "Clear the filter to see every local story." : "Create a local story, import a CSV, or run a JQL search above."}
+            action={storyFilter || statusFilter !== "All"
+              ? <button onClick={() => { setStoryFilter(""); setStatusFilter("All"); }}>Clear filters</button>
+              : <button className="primary" onClick={newLocalStory}><Plus size={15} /> New local story</button>}
+          />
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th aria-label="Select"><span className="muted">{selected.length} selected</span></th>
+                  <th>Key</th>
+                  <th>Summary</th>
+                  <th>Status</th>
+                  <th>Priority</th>
+                  <th className="num">Dev pts</th>
+                  <th className="num">Test pts</th>
+                  <th>Sprint</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleStories.map((r) => (
+                  <tr key={r.id}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={"Select " + r.key}
+                        checked={selected.includes(r.id)}
+                        onChange={(e) =>
+                          setSelected((old) =>
+                            e.target.checked
+                              ? [...old, r.id]
+                              : old.filter((x) => x !== r.id),
+                          )
+                        }
+                      />
+                    </td>
+                    <td><code title={String(r.key || "")}>{r.key}</code></td>
+                    <td title={String(r.summary || "")}>
+                      <button
+                        className="linkish"
+                        style={{ display: "block", textAlign: "left", maxWidth: 420, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}
+                        onClick={() => openDrawer(r)}
+                      >
+                        {r.summary}
+                      </button>
+                    </td>
+                    <td><Badge tone={statusTone(String(r.status))}>{r.status}</Badge></td>
+                    <td>{r.priority}</td>
+                    <td className="num">{r.devPoints || 0}</td>
+                    <td className="num">{r.testPoints || 0}</td>
+                    <td title={String(r.sprint || "")}>{r.sprint || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="muted">Select a summary to open its detail drawer — acceptance criteria, related tests and APIs, related runs and quick checks.</p>
+      </Panel>
       <Panel title="Bulk update local stories">
         <div className="toolbar">
           <span>{selected.length} selected</span>
@@ -951,6 +1243,7 @@ export function Jira({ data, run, edit, reload }: PageProps) {
             ))}
           </select>
           <button
+            title={selected.length === 0 ? "Select at least one story first" : undefined}
             onClick={() =>
               run(async () => {
                 for (const id of selected)
@@ -989,6 +1282,143 @@ export function Jira({ data, run, edit, reload }: PageProps) {
           <JsonView value={result} />
         </Panel>
       )}
+      {drawerStory && (
+        <section
+          role="dialog"
+          aria-label={"Story " + drawerStory.key}
+          style={{
+            position: "fixed", top: 0, right: 0, bottom: 0, width: "min(480px, 100%)",
+            background: "var(--panel)", borderLeft: "1px solid var(--border)",
+            boxShadow: "var(--shadow-md)", zIndex: 50, overflowY: "auto", padding: 20,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+            <div>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <code>{drawerStory.key}</code>
+                <Badge tone={statusTone(String(drawerStory.status))}>{drawerStory.status}</Badge>
+                <Badge tone={drawerStory.priority === "High" ? "red" : "neutral"}>{drawerStory.priority}</Badge>
+              </div>
+              <h2 style={{ marginTop: 8 }}>{drawerStory.summary}</h2>
+              <p className="muted">
+                {drawerStory.sprint ? `Sprint ${drawerStory.sprint} · ` : ""}
+                {drawerStory.devPoints || 0} Dev pts · {drawerStory.testPoints || 0} Test pts
+                {drawerStory.developer ? ` · Dev: ${drawerStory.developer}` : ""}
+                {drawerStory.tester ? ` · Tester: ${drawerStory.tester}` : ""}
+              </p>
+            </div>
+            <button aria-label="Close story details" onClick={() => setDrawerStory(null)}><X size={16} /></button>
+          </div>
+          <div style={{ display: "grid", gap: 20, marginTop: 20 }}>
+            <div>
+              <span className="section-label">Description</span>
+              {typeof drawerStory.description === "string" && drawerStory.description
+                ? <p>{drawerStory.description}</p>
+                : <p className="muted">No description recorded for this story.</p>}
+            </div>
+            <div>
+              <span className="section-label">Acceptance criteria</span>
+              {criteriaItems.length ? (
+                <ul style={{ margin: "8px 0", paddingLeft: 20 }}>
+                  {criteriaItems.map((c, i) => <li key={i}>{c}</li>)}
+                </ul>
+              ) : (
+                <>
+                  <p className="muted">No acceptance criteria recorded for this story.</p>
+                  <button onClick={() => edit("stories", drawerStory)}>Add acceptance criteria</button>
+                </>
+              )}
+            </div>
+            <div>
+              <span className="section-label">Related tests · {drawerTests.length}</span>
+              {drawerTests.length ? (
+                <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                  {drawerTests.map((t) => {
+                    const lastRun = (data.runs || []).find((r) => r.caseId === t.id);
+                    return (
+                      <div key={t.id} style={{ display: "flex", gap: 8, alignItems: "center", borderBottom: "1px solid var(--border)", paddingBottom: 8 }}>
+                        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={String(t.title || "")}>{t.title}</span>
+                        <Badge tone={t.status === "PASS" ? "green" : t.status === "FAIL" ? "red" : "neutral"}>{t.status}</Badge>
+                        {lastRun
+                          ? <Badge tone={lastRun.status === "PASS" ? "green" : lastRun.status === "FAIL" ? "red" : "neutral"}>Last run: {lastRun.status}</Badge>
+                          : <Badge tone="neutral">Not run yet</Badge>}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="muted">No tests link this story key. Tests carry the key in their Jira link.</p>
+              )}
+            </div>
+            <div>
+              <span className="section-label">Related APIs · {drawerApis.length}</span>
+              {drawerApis.length ? (
+                <ul style={{ margin: "8px 0", paddingLeft: 20 }}>
+                  {drawerApis.map((a, i) => <li key={i}><code>{a.operation}</code> <span className="muted">· {a.api}</span></li>)}
+                </ul>
+              ) : (
+                <p className="muted">No linked test operations — related APIs appear once tests link this story.</p>
+              )}
+            </div>
+            <div>
+              <span className="section-label">Related runs · {drawerRuns.length}</span>
+              {drawerRuns.length ? (
+                <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                  {drawerRuns.map((r) => (
+                    <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <Badge tone={r.status === "PASS" ? "green" : r.status === "FAIL" ? "red" : "neutral"}>{r.status}</Badge>
+                      <code style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }} title={String(r.caseId || "")}>{r.caseId}</code>
+                      <span className="muted"><small>{r.updatedAt || ""}</small></span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">No runs linked to this story.</p>
+              )}
+            </div>
+            <div>
+              <span className="section-label">Related code</span>
+              <p className="muted">Code links come from pull requests that mention this story key. Browse pull requests on the GitHub page.</p>
+              <button onClick={() => setPage("GitHub")}>Open GitHub <ArrowRight size={14} /></button>
+            </div>
+            <div>
+              <span className="section-label">Quick checks — rule-based, not an AI model</span>
+              <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                {quickChecks.map((c) => (
+                  <div key={c.label} style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+                    {c.ok ? <CheckCircle2 size={16} color="var(--success)" /> : <XCircle size={16} color="var(--error)" />}
+                    <span><strong>{c.label}</strong> <span className="muted">— {c.hint}</span></span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="section-label">AI analysis</span>
+              <p className="muted">AI analysis runs in the AI workspace with this story as context. No analysis has been generated here.</p>
+              <button onClick={() => setPage("AI Copilot")}><Bot size={15} /> Open in AI Copilot</button>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", borderTop: "1px solid var(--border)", paddingTop: 16 }}>
+              <select aria-label="Story status" value={drawerStatus} onChange={(e) => setDrawerStatus(e.target.value)}>
+                {["To Do", "In Progress", "Done"].map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+              <button
+                onClick={() =>
+                  run(async () => {
+                    await save("stories", { ...drawerStory, status: drawerStatus });
+                    setDrawerStory({ ...drawerStory, status: drawerStatus });
+                  })
+                }
+              >
+                Apply status
+              </button>
+              <button className="primary" onClick={() => edit("stories", drawerStory)}>Edit story</button>
+              <button onClick={() => setDrawerStory(null)}>Close</button>
+            </div>
+          </div>
+        </section>
+      )}
     </>
   );
 }
@@ -1024,8 +1454,18 @@ export function Architecture({ data, spec, run, edit }: PageProps) {
       clearTimeout(timer);
     };
   }, [source]);
+  const operations = Object.keys(spec?.document?.paths || {}).length;
   return (
     <>
+      <PageHeader
+        eyebrow="Architecture · Architecture"
+        title="Architecture"
+        description="Diagram the system from the selected API and keep the saved catalog beside it."
+      />
+      <div className="stat-grid">
+        <Stat label="Saved diagrams" value={(data.diagrams || []).length} icon={<FileCode2 size={16} />} />
+        <Stat label="Operations in selected API" value={operations} icon={<Layers size={16} />} />
+      </div>
       <div className="two-cols">
         <Panel title="Diagram source">
           <textarea
@@ -1149,7 +1589,7 @@ export function Architecture({ data, spec, run, edit }: PageProps) {
           <p className="muted">Generate a baseline from the selected contract, then edit the source to represent owned services, queues, databases and external dependencies. This view intentionally does not infer production health without observability evidence.</p>
         </Panel>
       </div>
-      <Panel title="Saved diagrams">
+      <Panel title="Saved diagrams" action={<Badge>{(data.diagrams || []).length}</Badge>}>
         <Records
           rows={data.diagrams || []}
           columns={["name", "updatedAt"]}
@@ -1185,7 +1625,7 @@ const connectorPresets: Record<string, Row> = {
   "Anthropic Messages": {provider:"anthropic", baseUrl:"https://api.anthropic.com", authType:"API_KEY", headerName:"x-api-key"},
   "Custom AI HTTP endpoint": {provider:"custom", authType:"AUTHORIZATION", aiChatEnabled:true, testGenerationEnabled:true},
 };
-export function Integrations({ data, run, edit, reload }: PageProps) {
+export function Integrations({ data, run, edit, reload, setPage }: PageProps) {
   const [connectionId, setConnectionId] = useState("");
   const [selected, setSelected] = useState<Row | null>(null),
     [secret, setSecret] = useState(""),
@@ -1196,109 +1636,126 @@ export function Integrations({ data, run, edit, reload }: PageProps) {
     ),
     [readPath, setReadPath] = useState("/");
   const [tab, setTab] = useState("Connections");
+  // Connection Health is the single source of truth for live status. This
+  // panel is only a compact summary that links there — never a second
+  // competing health table (design note §9, dedupe).
+  const allConnections = [...(data.connections || []), ...(data.integrations || [])];
+  const connectedCount = allConnections.filter((c) => c.state === "CONNECTED" || c.enabled).length;
+  const pendingApprovals = (data.events || []).filter((e) => e.status === "PENDING").length;
+  function newConnector(preset?: { name: string; preset: Row }) {
+    setSelected(preset
+      ? { name: preset.name, baseUrl: "", enabled: false, secretRef: "", allowedRoles: ["ADMIN"], ...preset.preset }
+      : {
+          name: "New connector",
+          provider: "custom",
+          baseUrl: "https://example.com",
+          enabled: false,
+          authType: "BEARER",
+          secretRef: "",
+          allowedRoles: ["ADMIN"],
+        });
+  }
   return (
     <>
-      <PersonalConnections connections={data.connections || []} onChange={() => void reload(["connections"])} />
-      <div className="integration-hero">
-        <div className="integration-symbol">
-          <PlugZap size={38} />
+      <PageHeader
+        eyebrow="Integrations · Integration Hub"
+        title="Integration Hub"
+        description="Your tools. One control plane. Manage authentication, scope connector access and review outbound actions."
+        actions={<>
+          <button className="primary" onClick={() => newConnector()}>
+            <Plus size={16} /> Add connector
+          </button>
+        </>}
+      />
+      <PersonalConnections connections={data.connections || []} onChange={() => void reload(["connections"])} setPage={setPage} />
+      <Panel
+        title="Connection health"
+        action={<button onClick={() => setPage("Connection Health")}>Open Connection Health <ArrowRight size={15} /></button>}
+      >
+        <div className="stat-grid">
+          <Stat label="Connected" value={connectedCount} tone={connectedCount ? "green" : "neutral"} icon={<HeartPulse size={16} />} />
+          <Stat label="Not connected" value={allConnections.length - connectedCount} tone={allConnections.length - connectedCount ? "amber" : "neutral"} />
+          <Stat label="Pending approvals" value={pendingApprovals} tone={pendingApprovals ? "amber" : "neutral"} />
         </div>
-        <div>
-          <Badge tone="purple">EXTENSIBLE BY DESIGN</Badge>
-          <h2>Your tools. One control plane.</h2>
-          <p>
-            Manage authentication, scope connector access and review outbound
-            actions.
-          </p>
-        </div>
-        <button
-          className="primary"
-          onClick={() =>
-            setSelected({
-              name: "New connector",
-              provider: "custom",
-              baseUrl: "https://example.com",
-              enabled: false,
-              authType: "BEARER",
-              secretRef: "",
-              allowedRoles: ["ADMIN"],
-            })
-          }
-        >
-          <Plus size={16} /> Add connector
-        </button>
-      </div>
+        <p className="muted">
+          Live status, last-tested time and plain-language error reasons live
+          in Connection Health — this is only a summary.
+        </p>
+      </Panel>
       <Panel title="Connector presets">
         <div className="connector-presets">
           {Object.entries(connectorPresets).map(([name, preset]) => <button key={name}
-            onClick={() => setSelected({ name, baseUrl:"", enabled:false, secretRef:"", allowedRoles:["ADMIN"], ...preset })}>
+            onClick={() => newConnector({ name, preset })}>
             <PlugZap size={15} />{name}<ArrowRight size={14} />
           </button>)}
         </div>
         <p className="muted">Copilot and Stylus use an approved gateway. Devin sessions are proposed through the action console and approval queue.</p>
       </Panel>
-      <div className="tabs">
-        {["Connections", "Credential vault", "Approval queue"].map((t) => (
-          <button
-            className={tab === t ? "selected" : ""}
-            key={t}
-            onClick={() => setTab(t)}
-          >
-            {t}
-            {t === "Approval queue" && (
-              <Badge>
-                {data.events?.filter((e) => e.status === "PENDING").length || 0}
-              </Badge>
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        tabs={[
+          { id: "Connections", label: "Connections", count: (data.integrations || []).length },
+          { id: "Credential vault", label: "Credential vault" },
+          { id: "Approval queue", label: "Approval queue", count: pendingApprovals },
+        ]}
+        active={tab}
+        onChange={setTab}
+      />
       {tab === "Connections" ? (
-        <div className="connector-grid">
-          {data.integrations?.map((c) => (
-            <Panel key={c.id}>
-              <div className="connector-top">
-                <span className={"connector-icon " + c.provider}>
-                  {c.provider === "devin" ? "D" : c.name.slice(0, 2)}
-                </span>
-                <Badge tone={c.enabled ? "green" : "neutral"}>
-                  {c.enabled ? "Enabled" : "Not connected"}
-                </Badge>
-              </div>
-              <h2>{c.name}</h2>
-              <p className="muted">
-                {providerDescriptions[c.provider] ||
-                  providerDescriptions.custom}
-              </p>
-              <div className="connector-meta">
-                <span>
-                  <KeyRound size={13} /> {c.authType}
-                </span>
-                <span>{(c.allowedRoles || ["ADMIN"]).join(", ")}</span>
-              </div>
-              <button
-                className="wide"
-                onClick={() => {
-                  setSelected(c);
-                  setSecretName(c.secretRef || "");
-                  setReadPath(
-                    c.provider === "github"
-                      ? "/repos/owner/repository"
-                      : c.provider === "friday"
-                        ? "/api/workspaces"
-                        : c.provider === "devin"
-                          ? "/v3/organizations/" +
-                            (c.organizationId || "ORG_ID") +
-                            "/sessions"
-                          : "/",
-                  );
-                }}
-              >
-                Manage connection <ArrowRight size={15} />
-              </button>
-            </Panel>
-          ))}
-        </div>
+        (data.integrations || []).length === 0 ? (
+          <Panel title="Connections">
+            <EmptyState
+              title="No connectors yet"
+              body="Add a connector, or start from a preset above. Connectors stay disabled until you configure and enable them."
+              action={<button className="primary" onClick={() => newConnector()}><Plus size={16} /> Add connector</button>}
+            />
+          </Panel>
+        ) : (
+          <div className="connector-grid">
+            {data.integrations?.map((c) => (
+              <Panel key={c.id}>
+                <div className="connector-top">
+                  <span className={"connector-icon " + c.provider}>
+                    {c.provider === "devin" ? "D" : c.name.slice(0, 2)}
+                  </span>
+                  <Badge tone={c.enabled ? "green" : "neutral"}>
+                    {c.enabled ? "Enabled" : "Not connected"}
+                  </Badge>
+                </div>
+                <h2>{c.name}</h2>
+                <p className="muted">
+                  {providerDescriptions[c.provider] ||
+                    providerDescriptions.custom}
+                </p>
+                <div className="connector-meta">
+                  <span>
+                    <KeyRound size={13} /> {c.authType}
+                  </span>
+                  <span>{(c.allowedRoles || ["ADMIN"]).join(", ")}</span>
+                </div>
+                <button
+                  className="wide"
+                  onClick={() => {
+                    setSelected(c);
+                    setSecretName(c.secretRef || "");
+                    setReadPath(
+                      c.provider === "github"
+                        ? "/repos/owner/repository"
+                        : c.provider === "friday"
+                          ? "/api/workspaces"
+                          : c.provider === "devin"
+                            ? "/v3/organizations/" +
+                              (c.organizationId || "ORG_ID") +
+                              "/sessions"
+                            : "/",
+                    );
+                  }}
+                >
+                  Manage connection <ArrowRight size={15} />
+                </button>
+              </Panel>
+            ))}
+          </div>
+        )
       ) : tab === "Credential vault" ? (
         <Panel title="Encrypted credentials">
           <div className="info-banner">
@@ -1362,7 +1819,7 @@ export function Integrations({ data, run, edit, reload }: PageProps) {
           </p>
         </Panel>
       ) : (
-        <Panel title="Review outbound changes">
+        <Panel title="Review outbound changes" action={<Badge tone={pendingApprovals ? "amber" : "neutral"}>{pendingApprovals} pending</Badge>}>
           <p className="muted">
             Each approved action is consumed once. Changes to the connection
             invalidate previous approvals. Failed actions require a new
@@ -1608,7 +2065,7 @@ function GitHubResultView({ result, onOpenPath }: { result: unknown; onOpenPath:
   return <JsonView value={result} />;
 }
 
-export function GitHubPage({ data, run, reload }: PageProps) {
+export function GitHubPage({ data, run, reload, setPage }: PageProps) {
   const personal = (data.connections || []).filter((i) => i.provider === "github");
   const shared = data.integrations?.filter((i) => i.provider === "github") || [];
   const [githubId, setGithubId] = useState(""),
@@ -1619,12 +2076,67 @@ export function GitHubPage({ data, run, reload }: PageProps) {
     [sha, setSha] = useState(""),
     [content, setContent] = useState(""),
     [title, setTitle] = useState("Update API contract"),
-    [jira, setJira] = useState("");
+    [jira, setJira] = useState(""),
+    [selectedBranch, setSelectedBranch] = useState("main"),
+    [branches, setBranches] = useState<Row[]>([]),
+    [treePath, setTreePath] = useState(""),
+    [treeItems, setTreeItems] = useState<Row[] | null>(null),
+    [fileView, setFileView] = useState<{ name: string; path: string; size?: number; content: string } | null>(null),
+    [commits, setCommits] = useState<Row[] | null>(null),
+    [prs, setPrs] = useState<Row[] | null>(null),
+    [selectedPr, setSelectedPr] = useState<Row | null>(null),
+    [prFiles, setPrFiles] = useState<Row[] | null>(null),
+    [prReviews, setPrReviews] = useState<Row[] | null>(null);
   const c = [...personal, ...shared].find(i => i.id === githubId)
     || personal.find(i => i.state === "CONNECTED")
     || shared.find(i => i.enabled)
     || personal[0]
     || shared[0];
+  const asArray = (v: unknown): Row[] => Array.isArray(v) ? (v as Row[]) : [];
+  // Every read below goes through the existing connector read endpoint.
+  // Responses are parsed defensively: an unexpected shape renders an honest
+  // empty state, never invented rows.
+  async function readGitHub(readPath: string) {
+    const value = await post("/integrations/" + c!.id + "/read", { path: readPath });
+    setResult(value);
+    return value;
+  }
+  function decodeFileContent(v: unknown): string | null {
+    if (!v || typeof v !== "object") return null;
+    const o = v as Row;
+    if (typeof o.content !== "string") return null;
+    if (o.encoding === "base64") {
+      try {
+        return new TextDecoder().decode(
+          Uint8Array.from(atob(o.content.replace(/\s/g, "")), (ch) => ch.charCodeAt(0)),
+        );
+      } catch {
+        return null;
+      }
+    }
+    return o.content;
+  }
+  function browse(p: string) {
+    return run(async () => {
+      const value = await readGitHub("/repos/" + repo + "/contents/" + p + (selectedBranch ? "?ref=" + encodeURIComponent(selectedBranch) : ""));
+      setTreePath(p);
+      setPath(p);
+      setTreeItems(asArray(value));
+    });
+  }
+  function openTreeItem(item: Row) {
+    if (item.type === "dir") {
+      setFileView(null);
+      void browse(String(item.path || ""));
+      return;
+    }
+    void run(async () => {
+      const value = await readGitHub("/repos/" + repo + "/contents/" + item.path + (selectedBranch ? "?ref=" + encodeURIComponent(selectedBranch) : ""));
+      const text = decodeFileContent(value);
+      setFileView(text === null ? null : { name: String(item.name || item.path), path: String(item.path || ""), size: typeof item.size === "number" ? item.size : undefined, content: text });
+      if (text === null) setResult(value);
+    });
+  }
   function propose(action: Row) {
     return run(async () =>
       setResult(await post("/integrations/" + c?.id + "/proposals", action)),
@@ -1641,47 +2153,156 @@ export function GitHubPage({ data, run, reload }: PageProps) {
       ),
     );
   }
+  const steps = [
+    {
+      n: 1,
+      name: "Propose branch",
+      detail: "Create the branch from the base commit SHA.",
+      disabled: !c?.enabled,
+      disabledReason: !c?.enabled ? "Enable a GitHub connection first" : undefined,
+      onClick: () =>
+        propose({
+          method: "POST",
+          path: "/repos/" + repo + "/git/refs",
+          body: { ref: "refs/heads/" + branch, sha },
+        }),
+    },
+    {
+      n: 2,
+      name: "Propose commit",
+      detail: "Write the file contents to the branch. Clear the blob SHA for a new file.",
+      disabled: !c?.enabled || !path,
+      disabledReason: !c?.enabled ? "Enable a GitHub connection first" : !path ? "Enter a file path first" : undefined,
+      onClick: () =>
+        propose({
+          method: "PUT",
+          path: "/repos/" + repo + "/contents/" + path,
+          body: {
+            message: title + (jira ? " [" + jira + "]" : ""),
+            branch,
+            content: btoa(
+              String.fromCharCode(...new TextEncoder().encode(content)),
+            ),
+            ...(sha ? { sha } : {}),
+          },
+        }),
+    },
+    {
+      n: 3,
+      name: "Propose PR",
+      detail: "Open a pull request from the branch to main.",
+      disabled: !c?.enabled,
+      disabledReason: !c?.enabled ? "Enable a GitHub connection first" : undefined,
+      onClick: () =>
+        propose({
+          method: "POST",
+          path: "/repos/" + repo + "/pulls",
+          body: {
+            title,
+            head: branch,
+            base: "main",
+            body: jira
+              ? "Related issue: " + jira
+              : "API workspace update",
+          },
+        }),
+    },
+  ];
+  const selectedPrKeys = selectedPr
+    ? [...new Set(((String(selectedPr.title || "") + " " + String(selectedPr.body || "")).match(/[A-Z][A-Z0-9]+-\d+/g) || []))]
+    : [];
+  const treeCrumbs = treePath ? treePath.split("/").filter(Boolean) : [];
   return (
     <>
-      <PersonalConnections connections={personal} providerFilter="github" onChange={() => void reload(["connections"])} />
+      <PageHeader
+        eyebrow="Development · GitHub"
+        title="GitHub"
+        description="Browse repositories and propose branches, commits and pull requests. Every write goes to the approval queue before execution — nothing is pushed directly."
+        actions={<Badge tone={c?.enabled ? "green" : "neutral"}>{c ? (c.enabled ? "Connected · " + c.name : "Not connected · " + c.name) : "No GitHub connection"}</Badge>}
+      />
+      <PersonalConnections connections={personal} providerFilter="github" onChange={() => void reload(["connections"])} setPage={setPage} />
       <Panel title="Repository browser">
         {(personal.length + shared.length) > 1 && <Field label="GitHub connection"><select value={c?.id || ""} onChange={e => setGithubId(e.target.value)}>
           {[...personal, ...shared].map(item => <option key={item.id} value={item.id}>{item.owner ? "My · " : "Shared · "}{item.name}</option>)}
         </select></Field>}
-        <div className="toolbar">
-          <input
-            aria-label="GitHub repository"
-            value={repo}
-            onChange={(e) => setRepo(e.target.value)}
-          />
+        <div className="two-cols compact">
+          <Field label="Repository">
+            <input
+              aria-label="GitHub repository"
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+            />
+          </Field>
+          <Field label="Branch">
+            <select
+              aria-label="Branch"
+              value={selectedBranch}
+              onChange={(e) => setSelectedBranch(e.target.value)}
+            >
+              {!branches.some((b) => b.name === selectedBranch) && (
+                <option value={selectedBranch}>{selectedBranch}</option>
+              )}
+              {branches.map((b) => (
+                <option key={b.name} value={b.name}>{b.name}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="File or folder path">
           <input
             aria-label="Repository path"
             placeholder="File or folder path"
             value={path}
             onChange={(e) => setPath(e.target.value)}
           />
+        </Field>
+        <div className="toolbar">
           <button
             disabled={!c?.enabled}
-            onClick={() => void browseRepositoryPath(path)}
+            title={!c?.enabled ? "Enable a GitHub connection first" : undefined}
+            onClick={() => browse(path)}
           >
             Browse
           </button>
           <button
             disabled={!c?.enabled}
+            title={!c?.enabled ? "Enable a GitHub connection first" : undefined}
             onClick={() =>
-              run(async () =>
-                setResult(
-                  await post("/integrations/" + c!.id + "/read", {
-                    path: "/repos/" + repo + "/pulls?state=open",
-                  }),
-                ),
-              )
+              run(async () => {
+                const value = await readGitHub("/repos/" + repo + "/branches?per_page=100");
+                setBranches(asArray(value));
+              })
+            }
+          >
+            Load branches
+          </button>
+          <button
+            disabled={!c?.enabled}
+            title={!c?.enabled ? "Enable a GitHub connection first" : undefined}
+            onClick={() =>
+              run(async () => {
+                const value = await readGitHub("/repos/" + repo + "/pulls?state=open");
+                setPrs(asArray(value));
+              })
             }
           >
             Pull requests
           </button>
           <button
             disabled={!c?.enabled}
+            title={!c?.enabled ? "Enable a GitHub connection first" : undefined}
+            onClick={() =>
+              run(async () => {
+                const value = await readGitHub("/repos/" + repo + "/commits?sha=" + encodeURIComponent(selectedBranch) + "&per_page=20");
+                setCommits(asArray(value));
+              })
+            }
+          >
+            <History size={14} /> Commit history
+          </button>
+          <button
+            disabled={!c?.enabled}
+            title={!c?.enabled ? "Enable a GitHub connection first" : undefined}
             onClick={() =>
               run(async () =>
                 setResult(
@@ -1699,6 +2320,253 @@ export function GitHubPage({ data, run, reload }: PageProps) {
           Configure a GitHub PAT in Integration Hub. Each write goes to the
           approval queue before execution.
         </p>
+      </Panel>
+      <div className="two-cols">
+        <Panel title="Repository tree" action={<Badge>{treeItems ? treeItems.length + " items" : "Not loaded"}</Badge>}>
+          {treePath && (
+            <p className="muted">
+              <button className="linkish" onClick={() => browse("")}>{repo}</button>
+              {treeCrumbs.map((part, i) => (
+                <span key={i}> / <button className="linkish" onClick={() => browse(treeCrumbs.slice(0, i + 1).join("/"))}>{part}</button></span>
+              ))}
+            </p>
+          )}
+          {treeItems === null ? (
+            <EmptyState
+              title="No folder browsed yet"
+              body="Enter a repository and path above, then Browse. Directories open in place; files open in the details panel."
+            />
+          ) : treeItems.length === 0 ? (
+            <EmptyState
+              title="This folder is empty"
+              body="The path returned no files or folders — or the path does not exist on this branch."
+            />
+          ) : (
+            <div style={{ display: "grid" }}>
+              {treeItems.map((item) => (
+                <button
+                  key={String(item.path || item.name)}
+                  onClick={() => openTreeItem(item)}
+                  style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "flex-start", border: 0, borderBottom: "1px solid var(--border)", borderRadius: 0, padding: "9px 4px", background: "transparent", textAlign: "left" }}
+                >
+                  {item.type === "dir" ? <Folder size={15} /> : <File size={15} />}
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }} title={String(item.path || item.name)}>{item.name}</span>
+                  {item.type !== "dir" && typeof item.size === "number" && <span className="muted"><small>{item.size} B</small></span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </Panel>
+        <Panel title="Details" action={selectedPr ? <Badge tone={selectedPr.state === "open" ? "green" : "neutral"}>{selectedPr.draft ? "Draft · " : ""}{selectedPr.state}</Badge> : fileView ? <Badge>File</Badge> : undefined}>
+          {fileView ? (
+            <>
+              <h3>{fileView.name}</h3>
+              <p className="muted"><code>{fileView.path}</code>{fileView.size !== undefined ? ` · ${fileView.size} B` : ""}</p>
+              <pre className="code" style={{ maxHeight: 420, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{fileView.content}</pre>
+              <div className="toolbar">
+                <button onClick={() => navigator.clipboard.writeText(fileView.content)}><Copy size={14} /> Copy</button>
+                <button onClick={() => { setFileView(null); }}>Close file</button>
+              </div>
+            </>
+          ) : selectedPr ? (
+            <>
+              <h3>#{selectedPr.number} · {selectedPr.title}</h3>
+              <p className="muted">
+                {selectedPr.user?.login ? `by ${selectedPr.user.login} · ` : ""}
+                {selectedPr.created_at || ""} · {selectedPr.head?.ref || ""} → {selectedPr.base?.ref || ""}
+              </p>
+              {selectedPr.body ? <p>{String(selectedPr.body)}</p> : <p className="muted">No pull request description.</p>}
+              <div style={{ marginTop: 12 }}>
+                <span className="section-label">Related Jira</span>
+                {selectedPrKeys.length ? (
+                  <div className="toolbar" style={{ marginTop: 6 }}>
+                    {selectedPrKeys.map((k) => <Badge key={k} tone="blue">{k}</Badge>)}
+                  </div>
+                ) : (
+                  <p className="muted">No Jira key (like ABC-123) found in the title or body.</p>
+                )}
+              </div>
+              <div className="toolbar" style={{ marginTop: 12 }}>
+                <button
+                  disabled={!c?.enabled}
+                  onClick={() =>
+                    run(async () => {
+                      const value = await readGitHub("/repos/" + repo + "/pulls/" + selectedPr.number + "/files");
+                      setPrFiles(asArray(value));
+                    })
+                  }
+                >
+                  Load changed files
+                </button>
+                <button
+                  disabled={!c?.enabled}
+                  onClick={() =>
+                    run(async () => {
+                      const value = await readGitHub("/repos/" + repo + "/pulls/" + selectedPr.number + "/reviews");
+                      setPrReviews(asArray(value));
+                    })
+                  }
+                >
+                  Load reviews
+                </button>
+                <button onClick={() => { setSelectedPr(null); setPrFiles(null); setPrReviews(null); }}>Close PR</button>
+              </div>
+              {prFiles !== null && (
+                <div style={{ marginTop: 12 }}>
+                  <span className="section-label">Diff · {prFiles.length} files</span>
+                  {prFiles.length === 0 ? (
+                    <p className="muted">No changed files returned for this pull request.</p>
+                  ) : (
+                    <div style={{ display: "grid", gap: 12, marginTop: 8 }}>
+                      {prFiles.map((f) => (
+                        <div key={String(f.filename)}>
+                          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                            <code style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={String(f.filename || "")}>{f.filename}</code>
+                            <Badge tone={f.status === "added" ? "green" : f.status === "removed" ? "red" : f.status === "modified" ? "amber" : "blue"}>{f.status}</Badge>
+                            <span className="muted"><small>+{f.additions ?? 0} −{f.deletions ?? 0}</small></span>
+                          </div>
+                          {typeof f.patch === "string" && (
+                            <pre className="code" style={{ maxHeight: 260, overflow: "auto", marginTop: 6 }}>
+                              {f.patch.split("\n").map((line: string, i: number) => (
+                                <span
+                                  key={i}
+                                  style={{
+                                    display: "block",
+                                    backgroundColor: line.startsWith("+") && !line.startsWith("+++")
+                                      ? "color-mix(in srgb, var(--success) 12%, transparent)"
+                                      : line.startsWith("-") && !line.startsWith("---")
+                                        ? "color-mix(in srgb, var(--error) 12%, transparent)"
+                                        : undefined,
+                                  }}
+                                >
+                                  {line}
+                                </span>
+                              ))}
+                            </pre>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {prReviews !== null && (
+                <div style={{ marginTop: 12 }}>
+                  <span className="section-label">Reviews · {prReviews.length}</span>
+                  {prReviews.length === 0 ? (
+                    <p className="muted">No reviews yet for this pull request.</p>
+                  ) : (
+                    <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
+                      {prReviews.map((r, i) => (
+                        <div key={r.id || i} style={{ display: "flex", gap: 8, alignItems: "flex-start", borderBottom: "1px solid var(--border)", paddingBottom: 8 }}>
+                          <Badge tone={r.state === "APPROVED" ? "green" : r.state === "CHANGES_REQUESTED" ? "red" : "neutral"}>{r.state}</Badge>
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <strong>{r.user?.login || "Reviewer"}</strong>{" "}
+                            <span className="muted"><small>{r.submitted_at || ""}</small></span>
+                            {r.body ? <div className="muted">{String(r.body)}</div> : null}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <EmptyState
+              title="Nothing selected"
+              body="Select a file in the repository tree to view its contents, or a pull request below to inspect it, its diff and its reviews."
+            />
+          )}
+        </Panel>
+      </div>
+      <Panel title="Pull requests" action={<Badge>{prs ? prs.length + " open" : "Not loaded"}</Badge>}>
+        {prs === null ? (
+          <EmptyState
+            title="Pull requests not loaded"
+            body="Use Pull requests above to list open pull requests for this repository and branch."
+          />
+        ) : prs.length === 0 ? (
+          <EmptyState
+            title="No open pull requests"
+            body="This repository has no open pull requests."
+          />
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th className="num">#</th>
+                  <th>Title</th>
+                  <th>State</th>
+                  <th>Author</th>
+                  <th>Updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {prs.map((pr) => (
+                  <tr key={pr.id || pr.number}>
+                    <td className="num">{pr.number}</td>
+                    <td title={String(pr.title || "")}>
+                      <button
+                        className="linkish"
+                        style={{ display: "block", textAlign: "left", maxWidth: 480, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}
+                        onClick={() => { setSelectedPr(pr); setFileView(null); setPrFiles(null); setPrReviews(null); }}
+                      >
+                        {pr.title}
+                      </button>
+                    </td>
+                    <td>
+                      <Badge tone={pr.state === "open" ? "green" : "neutral"}>{pr.draft ? "Draft" : pr.state}</Badge>
+                    </td>
+                    <td>{pr.user?.login || "—"}</td>
+                    <td className="muted">{pr.updated_at || ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
+      <Panel title="Commit history" action={<Badge>{commits ? commits.length + " commits" : "Not loaded"}</Badge>}>
+        {commits === null ? (
+          <EmptyState
+            title="Commit history not loaded"
+            body="Use Commit history above to list recent commits on the selected branch."
+          />
+        ) : commits.length === 0 ? (
+          <EmptyState
+            title="No commits returned"
+            body="The branch returned no commits — or the branch does not exist."
+          />
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Commit</th>
+                  <th>Message</th>
+                  <th>Author</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {commits.map((cm) => (
+                  <tr key={cm.sha}>
+                    <td><code title={String(cm.sha || "")}>{String(cm.sha || "").slice(0, 7)}</code></td>
+                    <td title={String(cm.commit?.message || "")}>
+                      <span style={{ display: "block", maxWidth: 520, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {String(cm.commit?.message || "").split("\n")[0]}
+                      </span>
+                    </td>
+                    <td>{cm.commit?.author?.name || cm.author?.login || "—"}</td>
+                    <td className="muted">{cm.commit?.author?.date || ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Panel>
       <Panel title="Prepare a branch, commit and pull request">
         <div className="two-cols compact">
@@ -1722,57 +2590,48 @@ export function GitHubPage({ data, run, reload }: PageProps) {
             onChange={(e) => setContent(e.target.value)}
           />
         </Field>
-        <div className="toolbar">
-          <button
-            disabled={!c?.enabled}
-            onClick={() =>
-              propose({
-                method: "POST",
-                path: "/repos/" + repo + "/git/refs",
-                body: { ref: "refs/heads/" + branch, sha },
-              })
-            }
-          >
-            <GitBranch size={14} /> 1. Propose branch
-          </button>
-          <button
-            disabled={!c?.enabled || !path}
-            onClick={() =>
-              propose({
-                method: "PUT",
-                path: "/repos/" + repo + "/contents/" + path,
-                body: {
-                  message: title + (jira ? " [" + jira + "]" : ""),
-                  branch,
-                  content: btoa(
-                    String.fromCharCode(...new TextEncoder().encode(content)),
-                  ),
-                  ...(sha ? { sha } : {}),
-                },
-              })
-            }
-          >
-            2. Propose commit
-          </button>
-          <button
-            disabled={!c?.enabled}
-            onClick={() =>
-              propose({
-                method: "POST",
-                path: "/repos/" + repo + "/pulls",
-                body: {
-                  title,
-                  head: branch,
-                  base: "main",
-                  body: jira
-                    ? "Related issue: " + jira
-                    : "API workspace update",
-                },
-              })
-            }
-          >
-            3. Propose PR
-          </button>
+        <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+          {steps.map((step) => (
+            <div
+              key={step.n}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: "10px 12px",
+                border: "1px solid var(--border)",
+                borderLeft: "3px solid var(--accent)",
+                borderRadius: 8,
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  flex: "none",
+                  width: 26,
+                  height: 26,
+                  borderRadius: "50%",
+                  background: "var(--selected)",
+                  color: "var(--accent)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              >
+                {step.n}
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong>{step.name}</strong>
+                <div className="muted"><small>{step.detail}</small></div>
+              </div>
+              <button disabled={step.disabled} title={step.disabledReason} onClick={step.onClick}>
+                {step.n === 1 && <GitBranch size={14} />}
+                {step.n}. {step.name}
+              </button>
+            </div>
+          ))}
         </div>
         <small className="muted">
           Execute these in order through Integration Hub → Approval queue. For a
@@ -1830,9 +2689,11 @@ export function Copilot(props: PageProps) {
     ]);
   }
   const friday = data.integrations?.find((c) => c.provider === "friday");
+  const chatProviders = (data.integrations || []).filter(supportsChat);
   return (
     <>
-    <AiTools data={data} spec={spec} roles={roles} reload={reload} mode={aiWorkspaceMode} onModeChange={setAiWorkspaceMode} renderEditor={(value, close, select) =>
+    <PageHeader eyebrow="AI Copilot" title="Copilot" description="Ground answers in your APIs, generate tests, and investigate failures with cited context." />
+      <AiTools data={data} spec={spec} roles={roles} setPage={props.setPage} reload={reload} mode={aiWorkspaceMode} onModeChange={setAiWorkspaceMode} renderEditor={(value, close, select) =>
       <ConnectorEditor value={value} onClose={close} referencesOnly onSave={async config => {
         const saved = await post("/integrations", config);
         await reload(["integrations"]);
@@ -1858,152 +2719,187 @@ export function Copilot(props: PageProps) {
                     {c.name} {c.enabled ? "" : "· disabled"}
                   </option>
                 ))}
-            </select>
+              </select>
+            </Field>
+          </div>
+          <p className="muted">
+            {provider === "fallback"
+              ? "No provider call is made. Answers are rule-based guidance."
+              : "Streaming and provider status are shown by the AI workspace. Provider errors surface here, never as a silent empty reply."}
+          </p>
+          <div className="chat-history">
+            {messages.length ? (
+              messages.map((m, i) => (
+                <div
+                  className={
+                    "chat-message " + (m.role === "You" ? "user-message" : "")
+                  }
+                  key={i}
+                >
+                  <Badge tone={m.role === "You" ? "neutral" : "purple"}>{m.role}</Badge>
+                  <p>{m.text}</p>
+                </div>
+              ))
+            ) : (
+              <EmptyState
+                title="No messages yet"
+                body="Choose an assistant and start a focused conversation."
+              />
+            )}
+          </div>
+          <Field label="Prompt">
+            <textarea
+              aria-label="Copilot prompt"
+              value={promptText}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
           </Field>
-          <Field label="Assistant">
-            <select
-              value={assistant}
-              onChange={(e) => setAssistant(e.target.value)}
-            >
-              {[
-                "API reviewer",
-                "Test designer",
-                "Delivery planner",
-                "Architecture reviewer",
-              ].map((a) => (
-                <option key={a}>{a}</option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <div className="chat-history">
-          {messages.length ? (
-            messages.map((m, i) => (
-              <div
-                className={
-                  "chat-message " + (m.role === "You" ? "user-message" : "")
-                }
-                key={i}
-              >
-                <Badge>{m.role}</Badge>
-                <p>{m.text}</p>
-              </div>
-            ))
-          ) : (
-            <Empty text="Choose an assistant and start a focused conversation." />
-          )}
-        </div>
-        <textarea
-          aria-label="Copilot prompt"
-          value={promptText}
-          onChange={(e) => setPrompt(e.target.value)}
-        />
-        <button className="primary" onClick={() => run(ask, [])}>
-          <Sparkles size={16} /> Ask assistant
-        </button>
-      </Panel>
-      <Panel title="Friday spaces">
-        <p className="muted">
-          Connect your Friday daemon in Integration Hub. Space chat streams
-          here; workflow signals use the approved action console.
-        </p>
-        <button
-          disabled={!friday?.enabled}
-          onClick={() =>
-            run(async () =>
-              setSpaces(
-                await post("/integrations/" + friday!.id + "/read", {
-                  path: "/api/workspaces",
-                }),
-              ),
-            )
-          }
-        >
-          List spaces
-        </button>
-        {spaces !== null && <JsonView value={spaces} />}
-        <Field label="Workspace ID">
-          <input
-            value={workspace}
-            onChange={(e) => setWorkspace(e.target.value)}
-          />
-        </Field>
-        <button
-          disabled={!friday?.enabled || !workspace}
-          onClick={() =>
-            run(async () => {
-              const csrf = await request("/csrf");
-              const response = await fetch(
-                "/api/integrations/" + friday!.id + "/friday/chat",
-                {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    "X-XSRF-TOKEN": csrf.token,
-                  },
-                  body: pretty({
-                    workspaceId: workspace,
-                    body: { message: promptText },
+          <button className="primary" onClick={() => run(ask, [])}>
+            <Sparkles size={16} /> Ask assistant
+          </button>
+        </Panel>
+        <Panel title="Friday spaces" action={friday ? <Badge tone={friday.enabled ? "green" : "neutral"}>{friday.enabled ? "Connected" : "Disabled"}</Badge> : <Badge tone="neutral">Not configured</Badge>}>
+          <p className="muted">
+            Connect your Friday daemon in Integration Hub. Space chat streams
+            here; workflow signals use the approved action console.
+          </p>
+          <button
+            disabled={!friday?.enabled}
+            title={!friday ? "No Friday connector configured" : !friday.enabled ? "Enable the Friday connector first" : undefined}
+            onClick={() =>
+              run(async () =>
+                setSpaces(
+                  await post("/integrations/" + friday!.id + "/read", {
+                    path: "/api/workspaces",
                   }),
-                },
-              );
-              if (!response.ok) throw new Error("Friday chat failed");
-              const reader = response.body!.getReader();
-              const decoder = new TextDecoder();
-              let text = "";
-              const index = messages.length;
-              setMessages((old) => [...old, { role: "Friday", text: "" }]);
-              while (true) {
-                const item = await reader.read();
-                if (item.done) break;
-                text += decoder.decode(item.value, { stream: true });
-                setMessages((old) =>
-                  old.map((m, i) => (i === index ? { ...m, text } : m)),
+                ),
+              )
+            }
+          >
+            List spaces
+          </button>
+          {spaces !== null && <JsonView value={spaces} />}
+          <Field label="Workspace ID">
+            <input
+              value={workspace}
+              onChange={(e) => setWorkspace(e.target.value)}
+            />
+          </Field>
+          <button
+            disabled={!friday?.enabled || !workspace}
+            title={!friday?.enabled ? "Enable the Friday connector first" : !workspace ? "Enter a workspace ID first" : undefined}
+            onClick={() =>
+              run(async () => {
+                const csrf = await request("/csrf");
+                const response = await fetch(
+                  "/api/integrations/" + friday!.id + "/friday/chat",
+                  {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      "X-XSRF-TOKEN": csrf.token,
+                    },
+                    body: pretty({
+                      workspaceId: workspace,
+                      body: { message: promptText },
+                    }),
+                  },
                 );
-              }
-            })
-          }
-        >
-          Stream Friday chat
-        </button>
-      </Panel>
-    </div>
-    <AiDraftReview {...props} />
-    </>}
+                if (!response.ok) throw new Error("Friday chat failed");
+                const reader = response.body!.getReader();
+                const decoder = new TextDecoder();
+                let text = "";
+                const index = messages.length;
+                setMessages((old) => [...old, { role: "Friday", text: "" }]);
+                while (true) {
+                  const item = await reader.read();
+                  if (item.done) break;
+                  text += decoder.decode(item.value, { stream: true });
+                  setMessages((old) =>
+                    old.map((m, i) => (i === index ? { ...m, text } : m)),
+                  );
+                }
+              })
+            }
+          >
+            Stream Friday chat
+          </button>
+        </Panel>
+      </div>
+      <AiDraftReview {...props} />
     </>
   );
 }
 export function Admin({ run, roles }: PageProps) {
   const [audit, setAudit] = useState<unknown>(null);
+  const roleRows = [
+    {
+      role: "Admin",
+      access: "All modules, connection settings and vault rotation",
+    },
+    {
+      role: "Reviewer",
+      access:
+        "Read workspace, approve contracts and external actions",
+    },
+    {
+      role: "Developer",
+      access:
+        "Design contracts, requests, tests and proposed actions",
+    },
+    {
+      role: "Tester",
+      access: "Manage tests, capacity data and proposed actions",
+    },
+  ];
+  const settingRows = [
+    {
+      setting: "Database",
+      value: "SQLite by default · schema managed with Flyway",
+    },
+    {
+      setting: "Credential encryption",
+      value: "AES-256-GCM using server VAULT_KEY",
+    },
+    { setting: "H2 console", value: "Disabled" },
+    {
+      setting: "External destinations",
+      value: "Server-controlled INTEGRATION_HOSTS allowlist",
+    },
+    {
+      setting: "Friday daemon",
+      value: "Server-controlled FRIDAY_URL",
+    },
+  ];
+  const settingRow = (label: string, value: string, last: boolean) => (
+    <div
+      key={label}
+      style={{
+        display: "flex",
+        gap: 16,
+        alignItems: "baseline",
+        padding: "12px 0",
+        borderBottom: last ? 0 : "1px solid var(--border)",
+      }}
+    >
+      <strong style={{ flex: "none", width: 180 }}>{label}</strong>
+      <span className="muted" style={{ flex: 1, minWidth: 0 }}>{value}</span>
+    </div>
+  );
   return (
     <>
+      <PageHeader
+        eyebrow="Administration · Admin"
+        title="Admin"
+        description="Who can do what, how the platform is configured, and what happened — users, settings and the audit trail."
+      />
       {(!roles || roles.includes("ROLE_ADMIN")) && <AdminUsers />}
       <div className="two-cols">
         <Panel title="Authentication and authorization">
           <h2>One entry point. Explicit permissions.</h2>
-          <Records
-            rows={[
-              {
-                role: "Admin",
-                access: "All modules, connection settings and vault rotation",
-              },
-              {
-                role: "Reviewer",
-                access:
-                  "Read workspace, approve contracts and external actions",
-              },
-              {
-                role: "Developer",
-                access:
-                  "Design contracts, requests, tests and proposed actions",
-              },
-              {
-                role: "Tester",
-                access: "Manage tests, capacity data and proposed actions",
-              },
-            ]}
-            columns={["role", "access"]}
-          />
+          <div style={{ marginTop: 12 }}>
+            {roleRows.map((r, i) => settingRow(r.role, r.access, i === roleRows.length - 1))}
+          </div>
           <p className="muted">
             Account passwords are supplied by the server administrator. Session
             cookies are HttpOnly and SameSite=Strict. State changes require CSRF
@@ -2011,28 +2907,9 @@ export function Admin({ run, roles }: PageProps) {
           </p>
         </Panel>
         <Panel title="Operational settings">
-          <Records
-            rows={[
-              {
-                setting: "Database",
-                value: "SQLite by default · schema managed with Flyway",
-              },
-              {
-                setting: "Credential encryption",
-                value: "AES-256-GCM using server VAULT_KEY",
-              },
-              { setting: "H2 console", value: "Disabled" },
-              {
-                setting: "External destinations",
-                value: "Server-controlled INTEGRATION_HOSTS allowlist",
-              },
-              {
-                setting: "Friday daemon",
-                value: "Server-controlled FRIDAY_URL",
-              },
-            ]}
-            columns={["setting", "value"]}
-          />
+          <div>
+            {settingRows.map((s, i) => settingRow(s.setting, s.value, i === settingRows.length - 1))}
+          </div>
           <p className="muted">
             Back up the database and vault key together. Use HTTPS and a reverse
             proxy when exposing the application beyond localhost.
@@ -2041,6 +2918,10 @@ export function Admin({ run, roles }: PageProps) {
       </div>
       {(!roles || roles.includes("ROLE_ADMIN")) && <UsageHistory />}
       <Panel title="Audit trail">
+        <p className="muted">
+          Load the audit trail to review recent administrative actions. Entries
+          are shown exactly as recorded by the server.
+        </p>
         <button
           onClick={() => run(async () => setAudit(await request("/audit")))}
         >
@@ -2051,7 +2932,25 @@ export function Admin({ run, roles }: PageProps) {
     </>
   );
 }
-export function Utilities() {
+export function Utilities({ data, setPage }: PageProps) {
+  const githubConnections = [...(data.connections || []), ...(data.integrations || [])]
+    .filter(row => row.provider === "github" && row.enabled);
+  const utilityTools: { name: string; description: string }[] = [
+    { name: "JSON format", description: "Pretty-print JSON" },
+    { name: "YAML format", description: "Pretty-print YAML" },
+    { name: "XML format", description: "Pretty-print XML" },
+    { name: "Text compare", description: "Line-by-line text diff" },
+    { name: "JSON compare", description: "Diff two JSON documents" },
+    { name: "YAML compare", description: "Diff two YAML documents" },
+    { name: "XML compare", description: "Diff two XML documents" },
+    { name: "Base64 encode", description: "Encode text as Base64" },
+    { name: "Base64 decode", description: "Decode Base64 to text" },
+    { name: "JWT decode", description: "Decode header & payload — signature NOT verified" },
+    { name: "SHA-256", description: "Hash text with SHA-256" },
+    { name: "Regex", description: "Test a regex safely (timeout-guarded)" },
+    { name: "AES encrypt", description: "Encrypt with AES-256-GCM (PBKDF2)" },
+    { name: "AES decrypt", description: "Decrypt AES-256-GCM output" },
+  ];
   const [tool, setTool] = useState("JSON format"),
     [left, setLeft] = useState('{"hello":"world"}'),
     [right, setRight] = useState(""),
@@ -2256,8 +3155,11 @@ export function Utilities() {
       setOutput(String(e));
     }
   }
+  const activeTool = utilityTools.find((t) => t.name === tool) || utilityTools[0];
   return (
     <>
+      <PageHeader eyebrow="Dev Utilities" title="Utilities" description="Local-only formatters, encoders, inspectors and generators. Nothing leaves your browser." />
+      <GitHubPostman connections={githubConnections} setPage={setPage} />
       <div className="utility-browser">
         <input aria-label="Search developer utilities" placeholder="Search utilities…" value={utilitySearch} onChange={event => setUtilitySearch(event.target.value)} />
         {visibleUtilityGroups.map(([group, tools]) => (
@@ -2278,7 +3180,8 @@ export function Utilities() {
         ))}
         {!visibleUtilityGroups.length && <div className="empty"><p>No utilities match this search.</p></div>}
       </div>
-      <div className="two-cols">
+      <span className="section-label">{activeTool.name} — {activeTool.description}</span>
+      <div className="two-cols" style={{ marginTop: 8 }}>
         <Panel title="Input">
           <textarea
             aria-label="Utility input"
@@ -2320,7 +3223,6 @@ export function Utilities() {
     </>
   );
 }
-
 function ConnectorEditor({
   value,
   onClose,
@@ -2351,6 +3253,46 @@ function ConnectorEditor({
     setAiHeaders(pretty(imported.headers));
     if (imported.body) setAiTemplate(imported.body);
     setConfig(previous => ({ ...previous, aiMethod: imported.method, authType: imported.authType, secretRef: imported.secretRef }));
+  }
+  const [curlInput, setCurlInput] = useState("");
+  const [curlImport, setCurlImport] = useState<LiveAiCurlImport | null>(null);
+  const [pendingHeaderSecrets, setPendingHeaderSecrets] = useState<{ ref: string; value: string }[]>([]);
+  // Import a live cURL command copied from the browser's Network tab.
+  // Parsing runs in the browser; the token goes to the encrypted credential
+  // field and other sensitive headers become vault references saved with the
+  // connection. The pasted command itself is never sent anywhere.
+  function applyLiveCurl() {
+    setError("");
+    try {
+      const imported = importLiveAiCurl(curlInput);
+      setAiUrl(imported.url);
+      let currentHeaders: Record<string, string> = {};
+      try { currentHeaders = JSON.parse(aiHeaders || "{}") as Record<string, string>; } catch { currentHeaders = {}; }
+      const nextHeaders: Record<string, string> = { ...currentHeaders };
+      const removeNames = (names: string[]) => {
+        for (const name of names) {
+          for (const key of Object.keys(nextHeaders)) {
+            if (key.toLowerCase() === name.toLowerCase()) delete nextHeaders[key];
+          }
+        }
+      };
+      removeNames(curlImport?.headerNames || []);
+      removeNames(Object.keys(imported.headers));
+      for (const [name, value] of Object.entries(imported.headers)) nextHeaders[name] = value;
+      setAiHeaders(pretty(nextHeaders));
+      if (imported.body) setAiTemplate(imported.body);
+      setPendingHeaderSecrets(imported.headerSecrets);
+      if (imported.authType !== "NONE") {
+        setCredential(imported.credential);
+        setConfig(previous => ({ ...previous, aiMethod: imported.method, authType: imported.authType, secretRef: imported.secretRef || previous.secretRef || "" }));
+      } else {
+        setConfig(previous => ({ ...previous, aiMethod: imported.method }));
+      }
+      setCurlImport(imported);
+    } catch (failure) {
+      setError(String(failure));
+      setCurlImport(null);
+    }
   }
   const [connectionTestPrompt, setConnectionTestPrompt] = useState("Reply with OK.");
   const set = (key: string, v: unknown) =>
@@ -2545,6 +3487,25 @@ function ConnectorEditor({
             }));
           }} /> Use a configurable AI request</label>
           {config.aiChatEnabled && <>
+            <Field label="Import from cURL (Network tab)">
+              <textarea className="code" rows={4} value={curlInput}
+                placeholder="curl 'https://gateway.example.com/chat' -H 'Authorization: Bearer …' --data-raw '{…}'"
+                onChange={event => setCurlInput(event.target.value)} />
+            </Field>
+            <p className="muted">In your browser, open DevTools → Network tab → right-click the AI request → Copy → Copy as cURL, then paste it here and click Import. The URL, method, headers and body are filled in automatically. The token goes into the encrypted credential field and other sensitive headers become vault references. Nothing leaves this page until you save.</p>
+            <div className="toolbar">
+              <button type="button" onClick={applyLiveCurl}>Import from cURL</button>
+              {curlInput && <button type="button" onClick={() => { setCurlInput(""); setCurlImport(null); }}>Clear</button>}
+            </div>
+            {curlImport && <div className="curl-import-summary">
+              <p><b>Imported {curlImport.method} {curlImport.url}</b></p>
+              <ul>
+                {Object.entries(curlImport.displayHeaders).map(([name, shown]) => (
+                  <li key={name}>{name}: {shown}</li>
+                ))}
+              </ul>
+              {curlImport.notes.map((note) => <p className="muted" key={note}>{note}</p>)}
+            </div>}
             <Field label="Full AI request URL"><input type="url" value={aiUrl} onChange={event => setAiUrl(event.target.value)} /></Field>
             <div className="two-cols compact">
               <Field label="AI request method"><select value={config.aiMethod || "POST"} onChange={event => set("aiMethod", event.target.value)}>
@@ -2715,6 +3676,14 @@ function ConnectorEditor({
                   );
                   setCredential("");
                 }
+                for (const secret of pendingHeaderSecrets) {
+                  await request(
+                    "/integrations/secrets/" +
+                      encodeURIComponent(secret.ref),
+                    { method: "PUT", body: pretty({ value: secret.value }) },
+                  );
+                }
+                setPendingHeaderSecrets([]);
                 await onSave(next);
                 onClose();
               } catch (e) {
@@ -2731,3 +3700,4 @@ function ConnectorEditor({
     </div>
   );
 }
+

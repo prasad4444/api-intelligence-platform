@@ -2,6 +2,7 @@ import RequestDiagnostic from "./RequestDiagnostic";
 import {assignItemIds,itemAt,itemLocations,changeItems} from "./collection-tree";
 import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowDownToLine,
   ChevronDown,
   ChevronRight,
@@ -15,12 +16,15 @@ import {
   Layers,
   Loader2,
   MoreHorizontal,
+  PanelBottom,
+  PanelRight,
   Play,
   Plus,
   Save,
   Search,
   Send,
   Settings2,
+  Star,
   Terminal,
   Trash2,
   X,
@@ -174,12 +178,142 @@ function JsonTree({
   );
 }
 function ItemMenu({name,onAction}:{name:string;onAction:(action:string)=>void}) {return <details className="rs-menu"><summary aria-label={`Actions for ${name}`}><MoreHorizontal size={14}/></summary><div>{["Rename","Duplicate","Move","Delete"].map(action=><button key={action} className={action==="Delete"?"rs-danger":""} onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");onAction(action);}}>{action}</button>)}</div></details>;}
-function CollectionTree({items,collectionId,path=[],search,onOpen,onFolder,onManage}:{items:Row[];collectionId:string;path?:number[];search:string;onOpen:(item:Row,c:string,p:number[])=>void;onFolder:(c:string,p:number[])=>void;onManage:(action:string,c:string,path:number[],name:string)=>void}) {
+function CollectionTree({items,collectionId,path=[],search,favorites,onFavorite,onOpen,onFolder,onManage}:{items:Row[];collectionId:string;path?:number[];search:string;favorites:Favorite[];onFavorite:(c:string,p:number[],name:string)=>void;onOpen:(item:Row,c:string,p:number[])=>void;onFolder:(c:string,p:number[])=>void;onManage:(action:string,c:string,path:number[],name:string)=>void}) {
  const [closed,setClosed]=useState<string[]>([]);
  return <>{items.map((item,i)=>{const itemPath=[...path,i],key=item["x-studio-id"]||itemPath.join(".");if(search&&!JSON.stringify(item).toLowerCase().includes(search.toLowerCase()))return null;
-  if(Array.isArray(item.item))return <div key={key}><div className="rs-folder"><button onClick={()=>setClosed(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])}>{closed.includes(key)?<ChevronRight size={13}/>:<ChevronDown size={13}/>}<Folder size={14}/><span>{item.name}</span></button><button aria-label={`New request in ${item.name}`} onClick={()=>onFolder(collectionId,itemPath)}><Plus size={13}/></button><ItemMenu name={item.name} onAction={action=>onManage(action,collectionId,itemPath,item.name)}/></div>{!closed.includes(key)&&<div className="rs-nested"><CollectionTree items={item.item} collectionId={collectionId} path={itemPath} search={search} onOpen={onOpen} onFolder={onFolder} onManage={onManage}/></div>}</div>;
-  return <div className="rs-item-row" key={key}><button className="rs-saved-request" onClick={()=>onOpen(item,collectionId,itemPath)}><span className={`rs-method ${item.request?.method?.toLowerCase()}`}>{item.request?.method||"GET"}</span><span>{item.name||"Untitled request"}</span></button><ItemMenu name={item.name||"Untitled request"} onAction={action=>onManage(action,collectionId,itemPath,item.name)}/></div>;
+  if(Array.isArray(item.item))return <div key={key}><div className="rs-folder"><button onClick={()=>setClosed(old=>old.includes(key)?old.filter(x=>x!==key):[...old,key])}>{closed.includes(key)?<ChevronRight size={13}/>:<ChevronDown size={13}/>}<Folder size={14}/><span>{item.name}</span></button><button aria-label={`New request in ${item.name}`} onClick={()=>onFolder(collectionId,itemPath)}><Plus size={13}/></button><ItemMenu name={item.name} onAction={action=>onManage(action,collectionId,itemPath,item.name)}/></div>{!closed.includes(key)&&<div className="rs-nested"><CollectionTree items={item.item} collectionId={collectionId} path={itemPath} search={search} favorites={favorites} onFavorite={onFavorite} onOpen={onOpen} onFolder={onFolder} onManage={onManage}/></div>}</div>;
+  const isFav=favorites.some(f=>favoriteKey(f.collectionId,f.path)===favoriteKey(collectionId,itemPath));
+  return <div className="rs-item-row" key={key}><button className="rs-saved-request" onClick={()=>onOpen(item,collectionId,itemPath)}><span className={`rs-method ${item.request?.method?.toLowerCase()}`}>{item.request?.method||"GET"}</span><span>{item.name||"Untitled request"}</span></button><button className={"rs-fav"+(isFav?" active":"")} aria-label={(isFav?"Remove ":"Add ")+(item.name||"Untitled request")+(isFav?" from favorites":" to favorites")} aria-pressed={isFav} title={isFav?"Remove from favorites":"Add to favorites"} onClick={()=>onFavorite(collectionId,itemPath,item.name||"Untitled request")}><Star size={13} fill={isFav?"currentColor":"none"}/></button><ItemMenu name={item.name||"Untitled request"} onAction={action=>onManage(action,collectionId,itemPath,item.name)}/></div>;
  })}</>;
+}
+function countSavedRequests(items: Row[] | undefined): number {
+  if (!items) return 0;
+  return items.reduce(
+    (n, item) =>
+      n + (Array.isArray(item.item) ? countSavedRequests(item.item) : 1),
+    0,
+  );
+}
+/**
+ * History list. Short histories render as a plain list; 100+ entries are
+ * windowed (fixed 56px rows, spacer + visible window) so a long history
+ * stays fast. This is the page-local stand-in for the shared VirtualList
+ * the foundation implements in components.tsx — swap to that import when
+ * the foundation lands; the row markup and behaviour stay the same.
+ */
+function HistoryList({
+  items,
+  onOpen,
+}: {
+  items: Row[];
+  onOpen: (h: Row) => void;
+}) {
+  const ROW_HEIGHT = 56;
+  const OVERSCAN = 5;
+  const [scrollTop, setScrollTop] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const renderRow = (h: Row) => (
+    <button
+      className="rs-history-entry"
+      key={h.id}
+      onClick={() => onOpen(h)}
+    >
+      <span className={`rs-method ${h.method?.toLowerCase()}`}>
+        {h.method}
+      </span>
+      <span>
+        {h.url}
+        <small>
+          {h.status} · {h.durationMs} ms · URL replay only
+        </small>
+      </span>
+    </button>
+  );
+  if (items.length <= 100)
+    return <>{items.map((h) => renderRow(h))}</>;
+  const viewportHeight = listRef.current?.clientHeight || 480;
+  const start = Math.max(
+    0,
+    Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN,
+  );
+  const end = Math.min(
+    items.length,
+    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN,
+  );
+  return (
+    <div
+      className="rs-history-virtual"
+      ref={listRef}
+      onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+    >
+      <div
+        className="rs-history-spacer"
+        style={{ height: items.length * ROW_HEIGHT }}
+      >
+        <div
+          className="rs-history-window"
+          style={{ transform: `translateY(${start * ROW_HEIGHT}px)` }}
+        >
+          {items.slice(start, end).map((h) => (
+            <div
+              className="rs-history-row"
+              key={h.id}
+              style={{ height: ROW_HEIGHT }}
+            >
+              {renderRow(h)}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+type Favorite = { collectionId: string; path: number[]; name: string };
+function favoriteKey(collectionId: string, path: number[]) {
+  return collectionId + ":" + path.join(".");
+}
+/**
+ * Line diff of two response bodies (previous run vs current run). Returns
+ * null when either side is too large to diff cheaply — the caller then
+ * shows the two bodies side by side without highlighting.
+ */
+function diffLines(
+  a: string,
+  b: string,
+): { type: "same" | "add" | "del"; text: string }[] | null {
+  const aLines = a.split("\n");
+  const bLines = b.split("\n");
+  if (aLines.length > 400 || bLines.length > 400) return null;
+  const n = aLines.length;
+  const m = bLines.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () =>
+    new Array<number>(m + 1).fill(0),
+  );
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      dp[i][j] =
+        aLines[i] === bLines[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out: { type: "same" | "add" | "del"; text: string }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (aLines[i] === bLines[j]) {
+      out.push({ type: "same", text: aLines[i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push({ type: "del", text: aLines[i] });
+      i++;
+    } else {
+      out.push({ type: "add", text: bLines[j] });
+      j++;
+    }
+  }
+  while (i < n) out.push({ type: "del", text: aLines[i++] });
+  while (j < m) out.push({ type: "add", text: bLines[j++] });
+  return out;
 }
 export default function RequestStudio({ data, reload, roles }: PageProps) {
   const [sidebarWidth, setSidebarWidth] = useState(() => Math.max(170, Math.min(340, Number(localStorage.getItem("studio-sidebar-width")) || 245)));
@@ -192,11 +326,56 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
   const [tab, setTab] = useState("Params"),
     [side, setSide] = useState("Collections"),
     [search, setSearch] = useState("");
+  // Favorites are local-only (localStorage) — labelled as such in the UI.
+  const [favorites, setFavorites] = useState<Favorite[]>(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem("studio-favorites") || "[]",
+      ) as Favorite[];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem("studio-favorites", JSON.stringify(favorites));
+  }, [favorites]);
+  // Horizontal (editor above response) vs vertical (response to the right)
+  // split, and the resizable editor size — all local-only preferences.
+  const [splitMode, setSplitMode] = useState<"horizontal" | "vertical">(
+    () =>
+      (localStorage.getItem("studio-split-mode") as
+        | "horizontal"
+        | "vertical") || "horizontal",
+  );
+  useEffect(() => {
+    localStorage.setItem("studio-split-mode", splitMode);
+  }, [splitMode]);
+  const [editorHeight, setEditorHeight] = useState(() =>
+    Math.max(
+      140,
+      Math.min(560, Number(localStorage.getItem("studio-editor-height")) || 240),
+    ),
+  );
+  useEffect(() => {
+    localStorage.setItem("studio-editor-height", String(editorHeight));
+  }, [editorHeight]);
+  const [editorFraction, setEditorFraction] = useState(() =>
+    Math.max(
+      0.25,
+      Math.min(0.75, Number(localStorage.getItem("studio-editor-fraction")) || 0.5),
+    ),
+  );
+  useEffect(() => {
+    localStorage.setItem("studio-editor-fraction", String(editorFraction));
+  }, [editorFraction]);
+  const splitterRef = useRef<HTMLDivElement>(null);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [responseTab, setResponseTab] = useState("Body"),
     [view, setView] = useState("Pretty"),
     [find, setFind] = useState("");
   const [responses, setResponses] = useState<Record<string, Row>>({});
+  // Previous response per tab, kept for the Compare view (§21).
+  const [prevResponses, setPrevResponses] = useState<Record<string, Row>>({});
   const [sending, setSending] = useState<string[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
@@ -294,7 +473,51 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
       delete next[id];
       return next;
     });
+    setPrevResponses((old) => {
+      const next = { ...old };
+      delete next[id];
+      return next;
+    });
   };
+  function toggleFavorite(collectionId: string, path: number[], name: string) {
+    const key = favoriteKey(collectionId, path);
+    setFavorites((old) =>
+      old.some((f) => favoriteKey(f.collectionId, f.path) === key)
+        ? old.filter((f) => favoriteKey(f.collectionId, f.path) !== key)
+        : [...old, { collectionId, path, name }],
+    );
+  }
+  function onSplitterPointerDown(e: React.PointerEvent) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startHeight = editorHeight;
+    const startFraction = editorFraction;
+    const rect = splitterRef.current?.getBoundingClientRect();
+    const move = (ev: PointerEvent) => {
+      if (splitMode === "horizontal")
+        setEditorHeight(
+          Math.max(140, Math.min(560, startHeight + (ev.clientY - startY))),
+        );
+      else if (rect)
+        setEditorFraction(
+          Math.max(
+            0.25,
+            Math.min(
+              0.75,
+              (startFraction * rect.width + (ev.clientX - startX)) /
+                rect.width,
+            ),
+          ),
+        );
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
   async function send() {
     const snapshot = draft;
     if (controllers.current.has(snapshot.id)) return;
@@ -322,8 +545,12 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
         ...result,
         checks: evaluateChecks(snapshot.checks, result),
       };
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        const previous = responses[snapshot.id];
+        if (previous)
+          setPrevResponses((old) => ({ ...old, [snapshot.id]: previous }));
         setResponses((old) => ({ ...old, [snapshot.id]: completed }));
+      }
       setLogs((l) => [
         ...l.slice(-99),
         {
@@ -367,6 +594,19 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
+  // Esc closes the open dialog (when nothing is busy) — §35/§36.
+  useEffect(() => {
+    if (!dialog) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving && !running) {
+        setDialog("");
+        setImportError("");
+        setImportText("");
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [dialog, saving, running]);
   function openSave() {
     setTarget(draft.collectionId || data.collections?.[0]?.id || "");
     setFolderPath([]);
@@ -628,6 +868,18 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
   } catch {}
   const displayBody = view === "Raw" ? textBody : prettyBody;
   const found = find ? displayBody.split(find).length - 1 : 0;
+  // Cookies come from the response's Set-Cookie headers (§21); nothing new
+  // is fetched. Compare pits the previous run against the current one.
+  const cookieHeaders: string[] = current
+    ? Object.entries(current.headers || {})
+        .filter(([k]) => k.toLowerCase() === "set-cookie")
+        .flatMap(([, v]) => (Array.isArray(v) ? v.map(String) : [String(v)]))
+    : [];
+  const previous = prevResponses[draft.id];
+  const compareDiff =
+    current && previous
+      ? diffLines(String(previous.body ?? ""), textBody)
+      : null;
   let code = "";
   // Generate code from serialized placeholders so no recognized header/query credentials are exposed.
   if (dialog === "Code snippet")
@@ -661,17 +913,43 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
       setError("Clipboard unavailable. Select and copy the text manually.");
     }
   }
+  const collectionCount = (data.collections || []).length;
+  const savedRequestCount = (data.collections || []).reduce(
+    (n, c) => n + countSavedRequests(c.item),
+    0,
+  );
+  const historyCount = (data.history || []).length;
+  const filteredHistory = (data.history || []).filter((h) =>
+    `${h.method} ${h.url}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const collectionsMatchSearch =
+    !search ||
+    (data.collections || []).some((c) =>
+      JSON.stringify(c).toLowerCase().includes(search.toLowerCase()),
+    );
   return (
     <section className="rs-shell" aria-label="Request Studio workspace">
-      <header className="rs-workspace-bar">
-        <div>
-          <span className="rs-workspace-icon">
-            <Layers size={15} />
-          </span>
-          <strong>My workspace</strong>
-          <span className="rs-local-tag">LOCAL</span>
+      <header className="rs-workspace-bar rs-page-head">
+        <div className="rs-page-head-text">
+          <span className="rs-eyebrow">Development</span>
+          <div className="rs-page-head-title">
+            <span className="rs-workspace-icon">
+              <Layers size={15} />
+            </span>
+            <strong>My workspace</strong>
+            <span
+              className="rs-local-tag"
+              title="Local only — not synced to the server"
+            >
+              Local only
+            </span>
+          </div>
+          <p>
+            Send requests, organise them in collections, and replay them from
+            history.
+          </p>
         </div>
-        <div>
+        <div className="rs-page-head-actions">
           <button
             onClick={() => {
               setDialog("Import");
@@ -680,11 +958,11 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
           >
             Import
           </button>
-          <button onClick={() => addTab()}>
+          <button className="primary" onClick={() => addTab()}>
             <Plus size={14} /> New
           </button>
-          <span className="rs-divider" />
-          <Globe size={14} />
+          <span className="rs-divider" aria-hidden="true" />
+          <Globe size={14} aria-hidden="true" />
           <select
             aria-label="Active environment"
             value={envId}
@@ -706,28 +984,61 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
           </button>
         </div>
       </header>
+      <div
+        className="rs-stat-strip"
+        role="group"
+        aria-label="Workspace summary"
+      >
+        <div className="rs-stat">
+          <span className="rs-stat-value">{collectionCount}</span>
+          <span className="rs-stat-label">Collections</span>
+        </div>
+        <div className="rs-stat">
+          <span className="rs-stat-value">{savedRequestCount}</span>
+          <span className="rs-stat-label">Saved requests</span>
+        </div>
+        <div className="rs-stat">
+          <span className="rs-stat-value">{historyCount}</span>
+          <span className="rs-stat-label">History entries</span>
+        </div>
+        <div className="rs-stat">
+          <span className="rs-stat-value">{tabs.length}</span>
+          <span className="rs-stat-label">Open tabs</span>
+        </div>
+      </div>
       <div className="rs-layout" style={{"--studio-sidebar-width": sidebarWidth + "px"} as React.CSSProperties}>
         <aside className="rs-sidebar">
           <label className="rs-pane-size">Collection pane width
             <input type="range" min="170" max="340" value={sidebarWidth} onChange={event => setSidebarWidth(Number(event.target.value))} />
           </label>
-          <div className="rs-side-tabs">
-            {["Collections", "History"].map((t) => (
+          <div className="rs-side-tabs" role="tablist" aria-label="Sidebar panels">
+            {(["Collections", "History", "Environments"] as const).map((t) => (
               <button
+                role="tab"
+                aria-selected={side === t}
                 className={side === t ? "active" : ""}
                 key={t}
                 onClick={() => setSide(t)}
               >
                 {t === "Collections" ? (
                   <Layers size={14} />
-                ) : (
+                ) : t === "History" ? (
                   <History size={14} />
+                ) : (
+                  <Settings2 size={14} />
                 )}{" "}
                 {t}
+                <span className="rs-tab-count">
+                  {t === "Collections"
+                    ? collectionCount
+                    : t === "History"
+                      ? historyCount
+                      : envs.filter((e) => e.scope === "environment").length}
+                </span>
               </button>
             ))}
           </div>
-          <div className="rs-filter">
+          <div className="rs-filter rs-search-field">
             <Search size={14} />
             <input
               aria-label="Filter collections and history"
@@ -735,6 +1046,15 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
+            {search && (
+              <button
+                aria-label="Clear filter"
+                title="Clear filter"
+                onClick={() => setSearch("")}
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
           <div className="rs-side-actions">
             <button
@@ -758,6 +1078,51 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
             </button>
           </div>
           <div className="rs-side-list">
+            {side === "Collections" && favorites.length > 0 && (
+              <div className="rs-favorites">
+                <div className="rs-side-section-label">
+                  <Star size={13} /> Favorites
+                  <span title="Local only — stored in this browser, not synced">
+                    Local only
+                  </span>
+                </div>
+                {favorites.map((f) => {
+                  const collection = data.collections?.find(
+                    (c) => c.id === f.collectionId,
+                  );
+                  const item = collection
+                    ? itemAt(collection.item || [], f.path)
+                    : undefined;
+                  if (!item) return null;
+                  return (
+                    <div className="rs-item-row" key={favoriteKey(f.collectionId, f.path)}>
+                      <button
+                        className="rs-saved-request"
+                        onClick={() => openItem(item, f.collectionId, f.path)}
+                      >
+                        <span
+                          className={`rs-method ${item.request?.method?.toLowerCase()}`}
+                        >
+                          {item.request?.method || "GET"}
+                        </span>
+                        <span>{item.name || f.name}</span>
+                      </button>
+                      <button
+                        className="rs-fav active"
+                        aria-label={`Remove ${item.name || f.name} from favorites`}
+                        aria-pressed={true}
+                        title="Remove from favorites"
+                        onClick={() =>
+                          toggleFavorite(f.collectionId, f.path, f.name)
+                        }
+                      >
+                        <Star size={13} fill="currentColor" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {side === "Collections"
               ? (data.collections || []).map((c) => (
                   <div className="rs-collection" key={c.id}>
@@ -826,6 +1191,8 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                         items={c.item || []}
                         collectionId={c.id}
                         search={search}
+                        favorites={favorites}
+                        onFavorite={toggleFavorite}
                         onOpen={openItem}
                         onManage={manage}
                         onFolder={(id, path) => {
@@ -841,36 +1208,63 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                     )}
                   </div>
                 ))
-              : (data.history || [])
-                  .filter((h) =>
-                    `${h.method} ${h.url}`
-                      .toLowerCase()
-                      .includes(search.toLowerCase()),
-                  )
-                  .map((h) => (
-                    <button
-                      className="rs-history-entry"
-                      key={h.id}
-                      onClick={() =>
-                        addTab({
-                          ...newDraft(),
-                          name: "History request",
-                          method: h.method,
-                          ...splitUrl(h.url),
-                        })
-                      }
-                    >
-                      <span className={`rs-method ${h.method?.toLowerCase()}`}>
-                        {h.method}
-                      </span>
-                      <span>
-                        {h.url}
+              : side === "History" ? (
+                <HistoryList
+                  items={filteredHistory}
+                  onOpen={(h) =>
+                    addTab({
+                      ...newDraft(),
+                      name: "History request",
+                      method: h.method,
+                      ...splitUrl(h.url),
+                    })
+                  }
+                />
+              ) : (
+                <div className="rs-env-list">
+                  {envs
+                    .filter((e) => e.scope === "environment")
+                    .map((e) => (
+                      <button
+                        key={e.id}
+                        className={
+                          "rs-env-entry" + (envId === e.id ? " active" : "")
+                        }
+                        onClick={() => setEnvId(e.id)}
+                        aria-pressed={envId === e.id}
+                      >
+                        <span>{e.name}</span>
                         <small>
-                          {h.status} · {h.durationMs} ms · URL replay only
+                          {envId === e.id
+                            ? "Active environment"
+                            : "Environment"}
                         </small>
-                      </span>
-                    </button>
-                  ))}
+                      </button>
+                    ))}
+                  {!envs.filter((e) => e.scope === "environment").length && (
+                    <div className="rs-side-empty">
+                      <b>No environments yet</b>
+                      <p>
+                        Create a variable profile to switch base URLs and
+                        secrets per environment.
+                      </p>
+                    </div>
+                  )}
+                  <button
+                    className="rs-env-manage"
+                    onClick={() => {
+                      setEditEnvId(envId || envs[0]?.id || "");
+                      setDialog("Environments");
+                    }}
+                  >
+                    <Settings2 size={14} /> Manage environments
+                  </button>
+                  <p className="rs-helper">
+                    The active-environment choice is local-only; saved profiles
+                    live server-side.
+                  </p>
+                </div>
+              )}
             {side === "Collections" && !data.collections?.length && (
               <div className="rs-side-empty">
                 <FolderPlus size={26} />
@@ -879,6 +1273,39 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                 <button onClick={() => setDialog("Import")}>
                   Import collection
                 </button>
+              </div>
+            )}
+            {side === "Collections" &&
+              !!data.collections?.length &&
+              search &&
+              !collectionsMatchSearch && (
+                <div className="rs-side-empty">
+                  <Search size={26} />
+                  <b>No collections match “{search}”</b>
+                  <p>Try a different filter, or clear it to see everything.</p>
+                  <button onClick={() => setSearch("")}>Clear filter</button>
+                </div>
+              )}
+            {side === "History" && !filteredHistory.length && (
+              <div className="rs-side-empty">
+                <History size={26} />
+                <b>
+                  {search
+                    ? `No history matches “${search}”`
+                    : "No request history yet"}
+                </b>
+                <p>
+                  {search
+                    ? "Try a different filter, or clear it to see everything."
+                    : "Send a request and it will appear here, ready to replay."}
+                </p>
+                {search ? (
+                  <button onClick={() => setSearch("")}>Clear filter</button>
+                ) : (
+                  <button onClick={() => setSide("Collections")}>
+                    Browse collections
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1001,9 +1428,29 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
           {(error || notice) && (
             <div
               className={error ? "rs-message error" : "rs-message"}
-              role="status"
+              role={error ? "alert" : "status"}
             >
-              {error || notice}
+              <div className="rs-message-body">
+                {error ? (
+                  <>
+                    <AlertTriangle size={15} aria-hidden="true" />
+                    <div>
+                      <strong>Request failed</strong>
+                      <span>{error}</span>
+                    </div>
+                  </>
+                ) : (
+                  notice
+                )}
+              </div>
+              {error && (
+                <button
+                  className="rs-retry"
+                  onClick={() => void send()}
+                >
+                  Try again
+                </button>
+              )}
               <button
                 aria-label="Dismiss message"
                 onClick={() => {
@@ -1015,6 +1462,21 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               </button>
             </div>
           )}
+          <div
+            ref={splitterRef}
+            className={
+              "rs-work-area" +
+              (splitMode === "vertical" ? " rs-split-vertical" : "")
+            }
+            style={
+              splitMode === "vertical"
+                ? {
+                    gridTemplateColumns: `minmax(0, ${editorFraction}fr) 8px minmax(0, ${1 - editorFraction}fr)`,
+                  }
+                : undefined
+            }
+          >
+            <div className="rs-editor-col">
           <div
             className="rs-editor-tabs"
             role="tablist"
@@ -1059,7 +1521,14 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               <Code2 size={15} /> Code
             </button>
           </div>
-          <div className="rs-request-editor">
+          <div
+            className="rs-request-editor"
+            style={
+              splitMode === "horizontal"
+                ? { height: editorHeight }
+                : undefined
+            }
+          >
             {tab === "Params" && (
               <>
                 <div className="rs-section-label">
@@ -1419,6 +1888,15 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                     </div>
                   ))}
                 </div>
+                {!draft.checks.length && (
+                  <div className="rs-side-empty rs-tests-empty">
+                    <b>No assertions yet</b>
+                    <p>
+                      Add an assertion above — for example, that the status is
+                      200 — and it will run after every Send.
+                    </p>
+                  </div>
+                )}
                 <p className="rs-helper">
                   Declarative assertions. Postman JavaScript scripts are not
                   executed.
@@ -1435,7 +1913,36 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               />
             )}
           </div>
-          <div className="rs-splitter">
+          </div>
+          <div
+            className="rs-splitter"
+            role="separator"
+            aria-orientation={splitMode === "vertical" ? "vertical" : "horizontal"}
+            aria-label="Resize editor and response panels"
+            tabIndex={0}
+            onPointerDown={onSplitterPointerDown}
+            onKeyDown={(e) => {
+              if (splitMode === "horizontal") {
+                if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setEditorHeight((h) => Math.max(140, Math.min(560, h - 16)));
+                }
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setEditorHeight((h) => Math.max(140, Math.min(560, h + 16)));
+                }
+              } else {
+                if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setEditorFraction((f) => Math.max(0.25, Math.min(0.75, f - 0.05)));
+                }
+                if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  setEditorFraction((f) => Math.max(0.25, Math.min(0.75, f + 0.05)));
+                }
+              }
+            }}
+          >
             <span />
             <span />
           </div>
@@ -1446,9 +1953,10 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                 <div>
                   <span
                     className={
-                      current.status >= 200 && current.status < 300
-                        ? "rs-success"
-                        : "rs-failure"
+                      "rs-status-badge " +
+                      (current.status >= 200 && current.status < 300
+                        ? "rs-badge-green"
+                        : "rs-badge-red")
                     }
                   >
                     Status: <b>{current.status || "Network error"}</b>
@@ -1462,10 +1970,30 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                   </span>
                 </div>
               )}
+              <div className="rs-split-toggle" role="group" aria-label="Response layout">
+                <button
+                  aria-label="Horizontal split: response below the editor"
+                  aria-pressed={splitMode === "horizontal"}
+                  className={splitMode === "horizontal" ? "selected" : ""}
+                  title="Horizontal split (response below)"
+                  onClick={() => setSplitMode("horizontal")}
+                >
+                  <PanelBottom size={14} />
+                </button>
+                <button
+                  aria-label="Vertical split: response beside the editor"
+                  aria-pressed={splitMode === "vertical"}
+                  className={splitMode === "vertical" ? "selected" : ""}
+                  title="Vertical split (response beside)"
+                  onClick={() => setSplitMode("vertical")}
+                >
+                  <PanelRight size={14} />
+                </button>
+              </div>
             </div>
             {current && <RequestDiagnostic response={current} />}
             <div className="rs-response-tabs">
-              {["Body", "Headers", "Test Results"].map((t) => (
+              {["Body", "Headers", "Cookies", "Test Results", "Compare"].map((t) => (
                 <button
                   className={responseTab === t ? "active" : ""}
                   key={t}
@@ -1475,6 +2003,9 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                   {t === "Headers" && current && (
                     <span>{Object.keys(current.headers || {}).length}</span>
                   )}
+                  {t === "Cookies" && current && cookieHeaders.length > 0 && (
+                    <span>{cookieHeaders.length}</span>
+                  )}
                   {t === "Test Results" && current && (
                     <span>
                       {
@@ -1483,6 +2014,9 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                       }
                       /{current.checks?.length || 0}
                     </span>
+                  )}
+                  {t === "Compare" && current && previous && (
+                    <span>vs previous</span>
                   )}
                 </button>
               ))}
@@ -1511,7 +2045,17 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
             {!current ? (
               <div className="rs-response-empty">
                 {sending.includes(draft.id) ? (
-                  <Loader2 size={34} className="spin" />
+                  <>
+                    <Loader2 size={34} className="spin" />
+                    <div
+                      className="rs-response-skeleton"
+                      aria-hidden="true"
+                    >
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  </>
                 ) : (
                   <div className="rs-response-illustration">
                     <Send size={28} />
@@ -1522,43 +2066,154 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                     ? "Sending your request…"
                     : "Make a request. See what happens."}
                 </h3>
-                <p>Enter a URL and click Send to get a response.</p>
+                <p>
+                  {sending.includes(draft.id)
+                    ? "Waiting for the response from the server."
+                    : "Enter a URL and click Send to get a response."}
+                </p>
                 <kbd>Ctrl / ⌘ + Enter</kbd>
               </div>
             ) : responseTab === "Headers" ? (
               <div className="rs-response-header-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>KEY</th>
-                      <th>VALUE</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(current.headers || {}).map(([k, v]) => (
-                      <tr key={k}>
-                        <td>{k}</td>
-                        <td>{String(v)}</td>
+                {Object.keys(current.headers || {}).length ? (
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>KEY</th>
+                        <th>VALUE</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {Object.entries(current.headers || {}).map(([k, v]) => (
+                        <tr key={k}>
+                          <td>{k}</td>
+                          <td>{String(v)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="rs-side-empty">
+                    <b>No response headers</b>
+                    <p>This response came back without headers to show.</p>
+                  </div>
+                )}
+              </div>
+            ) : responseTab === "Cookies" ? (
+              <div className="rs-response-header-table">
+                {cookieHeaders.length ? (
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>COOKIE</th>
+                        <th>VALUE</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cookieHeaders.map((c, i) => {
+                        const eq = c.indexOf("=");
+                        return (
+                          <tr key={i}>
+                            <td>{eq >= 0 ? c.slice(0, eq) : c}</td>
+                            <td>{eq >= 0 ? c.slice(eq + 1) : ""}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="rs-side-empty">
+                    <b>No cookies in this response</b>
+                    <p>
+                      The server did not send any Set-Cookie headers with
+                      this response.
+                    </p>
+                  </div>
+                )}
               </div>
             ) : responseTab === "Test Results" ? (
               <div className="rs-test-results">
-                {current.checks?.map((c: Row, i: number) => (
-                  <div key={i}>
-                    <span className={c.passed ? "rs-pass" : "rs-fail"}>
-                      {c.passed ? "PASS" : "FAIL"}
-                    </span>
-                    <strong>{c.name}</strong>
-                    {!c.passed && (
-                      <small>
-                        Expected {c.expected}; received {c.actual}
-                      </small>
-                    )}
+                {current.checks?.length ? (
+                  current.checks.map((c: Row, i: number) => (
+                    <div key={i}>
+                      <span className={c.passed ? "rs-pass" : "rs-fail"}>
+                        {c.passed ? "PASS" : "FAIL"}
+                      </span>
+                      <strong>{c.name}</strong>
+                      {!c.passed && (
+                        <small>
+                          Expected {c.expected}; received {c.actual}
+                        </small>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  <div className="rs-side-empty">
+                    <b>No assertions ran for this response</b>
+                    <p>
+                      Add assertions under the Tests tab and send again to see
+                      results here.
+                    </p>
                   </div>
-                ))}
+                )}
+              </div>
+            ) : responseTab === "Compare" ? (
+              <div className="rs-compare">
+                {!previous ? (
+                  <div className="rs-side-empty">
+                    <b>No previous response to compare with</b>
+                    <p>
+                      Send this request again and the previous run will be
+                      compared with the new one here.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="rs-compare-meta">
+                      <span>
+                        Previous: <b>{previous.status}</b> ·{" "}
+                        {previous.durationMs} ms
+                      </span>
+                      <span>
+                        Current: <b>{current.status}</b> ·{" "}
+                        {current.durationMs} ms
+                      </span>
+                    </div>
+                    {compareDiff === null ? (
+                      <>
+                        <p className="rs-helper">
+                          Responses are too large for a line diff — showing
+                          both bodies side by side.
+                        </p>
+                        <div className="rs-compare-sidebyside">
+                          <pre className="output">
+                            {String(previous.body ?? "")}
+                          </pre>
+                          <pre className="output">{textBody}</pre>
+                        </div>
+                      </>
+                    ) : (
+                      <pre
+                        className="rs-response-body output rs-compare-diff"
+                        aria-label="Response comparison"
+                      >
+                        {compareDiff.map((line, i) => (
+                          <div
+                            key={i}
+                            className={"rs-diff-" + line.type}
+                          >
+                            {line.type === "add"
+                              ? "+ "
+                              : line.type === "del"
+                                ? "− "
+                                : "  "}
+                            {line.text}
+                          </div>
+                        ))}
+                      </pre>
+                    )}
+                  </>
+                )}
               </div>
             ) : (
               <>
@@ -1612,6 +2267,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               </>
             )}
           </section>
+          </div>
           <footer className="rs-statusbar">
             <button onClick={() => setConsoleOpen(!consoleOpen)}>
               <Terminal size={13} /> Console{" "}
@@ -1652,7 +2308,16 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
         </div>
       </div>
       {dialog && (
-        <div className="modal-backdrop">
+        <div
+          className="modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !saving && !running) {
+              setDialog("");
+              setImportError("");
+              setImportText("");
+            }
+          }}
+        >
           <section
             className={`modal rs-dialog ${dialog === "Environments" || dialog === "Collection runner" ? "rs-dialog-wide" : ""}`}
             role="dialog"
@@ -1675,7 +2340,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
             </header>
             {/^(Rename|Duplicate|Delete|Move) (collection|item)$/.test(dialog)&&<>
               {dialog.startsWith("Delete")?<p>Delete <strong>{newName}</strong>{managedPath===null?" and all its folders and requests":" and any nested requests"}? Open requests will remain as unsaved tabs. This action cannot be undone.</p>:dialog.startsWith("Rename")?<label>Name<input aria-label="Managed item name" value={newName} onChange={e=>setNewName(e.target.value)}/></label>:dialog.startsWith("Move")?<label>Destination folder<select aria-label="Move destination" value={moveTo} onChange={e=>setMoveTo(e.target.value)}><option value="[]">Collection root</option>{itemLocations(data.collections?.find(c=>c.id===target)?.item||[]).filter(x=>Array.isArray(x.item.item)&&!(managedPath&&x.path.length>=managedPath.length&&managedPath.every((v,i)=>x.path[i]===v))).map(x=><option key={JSON.stringify(x.path)} value={JSON.stringify(x.path)}>{x.path.map((_,i)=>itemAt(data.collections?.find(c=>c.id===target)?.item||[],x.path.slice(0,i+1))?.name).join(" / ")}</option>)}</select></label>:<p>Create a separate copy of <strong>{newName}</strong>?</p>}
-              <footer><button disabled={saving} onClick={()=>setDialog("")}>Cancel</button><button className={dialog.startsWith("Delete")?"rs-danger":"rs-orange"} disabled={saving} onClick={()=>void applyManagement()}>{saving?"Working…":dialog.split(" ")[0]}</button></footer>
+              <footer><button disabled={saving} onClick={()=>setDialog("")}>Cancel</button><button className={dialog.startsWith("Delete")?"rs-danger-btn":"primary"} disabled={saving} onClick={()=>void applyManagement()}>{saving?"Working…":dialog.split(" ")[0]}</button></footer>
             </>}
             {dialog === "Import" && (
               <>
@@ -1704,7 +2369,17 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                 </label>
                 <footer>
                   <button
-                    className="rs-orange"
+                    disabled={saving}
+                    onClick={() => {
+                      setDialog("");
+                      setImportError("");
+                      setImportText("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="primary"
                     disabled={saving || !importText.trim()}
                     onClick={() => void importContent()}
                   >
@@ -1749,7 +2424,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                 <footer>
                   <button onClick={() => setDialog("")}>Cancel</button>
                   <button
-                    className="rs-orange"
+                    className="primary"
                     disabled={saving}
                     onClick={() => void persistRequest()}
                   >
@@ -1769,8 +2444,9 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                   />
                 </label>
                 <footer>
+                  <button onClick={() => setDialog("")}>Cancel</button>
                   <button
-                    className="rs-orange"
+                    className="primary"
                     disabled={saving || !newName.trim()}
                     onClick={() =>
                       void (dialog === "New collection"
@@ -1790,7 +2466,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               <label>Allowed destination hosts (comma separated)<input aria-label="Environment allowed hosts" placeholder="api.example.com, staging.example.com" value={editingEnvironment.allowedHosts.join(", ")} onChange={e=>updateProfile({allowedHosts:e.target.value.split(",").map(h=>h.trim()).filter(Boolean)})}/></label>
               <KeyValues rows={editingEnvironment.values} onChange={values=>updateProfile({values})} label="Variable" secrets/>
               <p>Precedence: global profile → collection defaults → collection profile → selected environment. Keep one global profile and one profile per collection. Unsaved changes stay in memory. Admins can save profiles; all saved variable values are encrypted. Saved secrets remain masked and are resolved server-side. Every applied profile must allow the destination hostname.</p>
-              <footer><button disabled={saving} onClick={()=>void removeEnvironment()}><Trash2 size={13}/> Delete profile</button><button disabled={saving} onClick={()=>download("environment.json",pretty({name:editingEnvironment.name,values:editingEnvironment.values.map(v=>({...v,value:v.secret?"":v.value})),_postman_variable_scope:"environment"}))}>Export without secrets</button><button className="rs-orange" disabled={saving} onClick={()=>void persistEnvironment()}>{saving?"Saving…":"Save profile"}</button></footer></>}
+              <footer><button disabled={saving} onClick={()=>void removeEnvironment()}><Trash2 size={13}/> Delete profile</button><button disabled={saving} onClick={()=>download("environment.json",pretty({name:editingEnvironment.name,values:editingEnvironment.values.map(v=>({...v,value:v.secret?"":v.value})),_postman_variable_scope:"environment"}))}>Export without secrets</button><button className="primary" disabled={saving} onClick={()=>void persistEnvironment()}>{saving?"Saving…":"Save profile"}</button></footer></>}
               <label className="button">Import environment JSON<input type="file" hidden accept=".json" onChange={async e=>{try{const f=e.target.files?.[0];if(!f)return;const doc=JSON.parse(await f.text());if(!Array.isArray(doc.values))throw new Error("Environment JSON must contain values");const id=crypto.randomUUID();setEnvs(old=>[...old,{id,name:doc.name||"Imported environment",scope:"environment",allowedHosts:[],values:doc.values.map((v:Row)=>({...pair(v.key,String(v.value||"")),enabled:v.enabled!==false,secret:v.type==="secret"||v.secret===true}))}]);setEditEnvId(id);}catch(e){setImportError(String(e));}}}/></label>
             </>}
             {dialog === "Code snippet" && (
@@ -1810,7 +2486,8 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                 </select>
                 <pre className="rs-snippet">{code}</pre>
                 <footer>
-                  <button onClick={() => copy(code)}>
+                  <button onClick={() => setDialog("")}>Close</button>
+                  <button className="primary" onClick={() => copy(code)}>
                     <Copy size={14} /> Copy code
                   </button>
                 </footer>
@@ -1878,6 +2555,16 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                   </b>
                 </div>
                 <div className="rs-run-results">
+                  {!runner.length && !running && (
+                    <div className="rs-side-empty">
+                      <Play size={26} />
+                      <b>No runs yet</b>
+                      <p>
+                        Choose a collection and run it to see each request
+                        pass or fail here.
+                      </p>
+                    </div>
+                  )}
                   {runner.map((r, i) => (
                     <div key={i}>
                       <span className={r.passed ? "rs-pass" : "rs-fail"}>
@@ -1886,7 +2573,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                       <strong>{r.name}</strong>
                       <span>#{r.iteration}</span>
                       <span>{r.status}</span>
-                      <span>{r.duration || 0} ms</span>
+                      <span className="rs-num">{r.duration || 0} ms</span>
                       {r.error && <small>{r.error}</small>}
                     </div>
                   ))}
@@ -1911,7 +2598,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                     </button>
                   ) : (
                     <button
-                      className="rs-orange"
+                      className="primary"
                       disabled={!target}
                       onClick={() => void runCollection()}
                     >

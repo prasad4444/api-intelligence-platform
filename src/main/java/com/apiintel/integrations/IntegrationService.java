@@ -3,6 +3,7 @@ package com.apiintel.integrations;
 import com.apiintel.network.NetworkGuard;
 import com.apiintel.diagnostics.ApiRequestLog;
 import com.apiintel.diagnostics.OutboundLog;
+import com.apiintel.policy.PolicyService;
 import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.*;
@@ -38,6 +39,18 @@ public class IntegrationService {
 
   @org.springframework.beans.factory.annotation.Autowired(required=false)
   private WindowsAuthTransport windows;
+  /**
+   * Policy modes (§55). Optional injection following the {@code windows}
+   * pattern above: when Spring does not supply one, the permissive default
+   * means no modes are active and behaviour is unchanged.
+   */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private PolicyService policies = PolicyService.permissive();
+
+  public void policies(PolicyService policies) {
+    this.policies = policies;
+  }
+
   private final RecordStore store;
   private final Vault vault;
   private final NetworkGuard guard;
@@ -71,6 +84,10 @@ public class IntegrationService {
   }
 
   public JsonNode chat(ObjectNode c, String prompt, String actor) {
+    // Policy mode (§55): this is the choke point for every AI provider call
+    // (AI Tools sends, AI drafts, the template chat adapter). Refuse before
+    // any outbound call.
+    policies.requireExternalAiAllowed(c);
     String provider = c.path("provider").asText();
     if (prompt.length() > 180000) throw new IllegalArgumentException("Contract context is too large. Select a smaller scope");
     if (prompt.isBlank()) throw new IllegalArgumentException("Enter a prompt");
@@ -203,18 +220,20 @@ public class IntegrationService {
         throw new IllegalArgumentException("Use HTTPS for company connections that send credentials");
       }
     }
-    if (type.equals("JIRA_TOKEN") && (!c.path("provider").asText().equals("jira") ||
+    if (type.equals("JIRA_TOKEN") && (!Set.of("jira", "confluence").contains(c.path("provider").asText()) ||
         c.path("jiraEmail").asText().isBlank())) {
-      throw new IllegalArgumentException("Enter the Atlassian account email for a Jira Cloud API token");
+      throw new IllegalArgumentException("Enter the Atlassian account email for a Jira or Confluence Cloud API token");
     }
-    approved.approve(c.path("baseUrl").asText());
+    // ADR-01 (F-SEC-01): saving a central connector NEVER approves its
+    // host. A private base URL is rejected by target()/validateConnectorBase
+    // below unless an administrator approved it first via the admin-only,
+    // audited private-host action (POST /api/admin/private-hosts).
     return store.save("integrations", c, actor);
   }
 
   private URI target(ObjectNode c, String path) {
     if (c.path("authType").asText().equals("WINDOWS")) {
       if (windows == null) throw new IllegalArgumentException("Windows authentication transport is unavailable");
-      approved.approve(c.path("baseUrl").asText());
       windows.validate(c, URI.create(c.path("baseUrl").asText()));
       return approved.join(c, path);
     }
@@ -310,6 +329,20 @@ public class IntegrationService {
     return call(c, method, path, payload, actor, false);
   }
 
+  /** A provider response together with its headers (e.g. GitHub's {@code x-oauth-scopes}). */
+  public record CallResult(JsonNode body, HttpHeaders headers) {}
+
+  /** Like {@link #call(ObjectNode, String, String, JsonNode, String)} but also returns the response headers. */
+  public CallResult callWithHeaders(
+    ObjectNode c,
+    String method,
+    String path,
+    JsonNode payload,
+    String actor
+  ) {
+    return callWithHeaders(c, method, path, payload, actor, false);
+  }
+
   public JsonNode callAi(ObjectNode config, JsonNode payload, String actor) {
     if (config.path("aiRequiresApproval").asBoolean() || !AiEndpointSettings.method(config).equals("POST")) {
       throw new IllegalArgumentException("This endpoint cannot generate a test draft synchronously");
@@ -327,7 +360,10 @@ public class IntegrationService {
 
   ObjectNode proposeAi(ObjectNode config, String prompt, String actor) {
     String id = config.path("id").asText();
-    if (!config.path("aiChatEnabled").asBoolean() || !config.path("aiRequiresApproval").asBoolean()) {
+    // Policy mode (§55): MANUAL_APPROVAL_REQUIRED forces the proposal path
+    // even for endpoints that do not set aiRequiresApproval themselves.
+    if (!config.path("aiChatEnabled").asBoolean()
+        || (!config.path("aiRequiresApproval").asBoolean() && !policies.manualApprovalRequired())) {
       throw new IllegalArgumentException("Configure this endpoint to require approval");
     }
     var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -342,6 +378,8 @@ public class IntegrationService {
   }
 
   public JsonNode testAi(ObjectNode c, String actor) {
+    // Policy mode (§55): a provider test is still a provider call.
+    policies.requireExternalAiAllowed(c);
     String probe = c.path("aiProbePath").asText();
     if (!probe.isBlank()) {
       AiChat.validatePath(c, "aiProbePath");
@@ -379,8 +417,8 @@ public class IntegrationService {
     long started = System.nanoTime();
     store.audit(actor, "integration:POST", c.path("id").asText());
     boolean dispatched = false;
+    var credentials = new HttpHeaders();
     try {
-      var credentials = new HttpHeaders();
       auth(c, credentials);
       if (ai) AiEndpointSettings.apply(c, credentials, vault);
       credentials.remove(HttpHeaders.CONTENT_TYPE);
@@ -444,7 +482,9 @@ public class IntegrationService {
         case 429 -> "the provider rate limit was reached";
         default -> "check the configured endpoint and multipart form fields";
       };
-      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice);
+      String detail = providerDetail(e, credentials);
+      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice
+        + (detail.isEmpty() ? "" : " Provider response: " + detail));
     } catch (IllegalArgumentException e) {
       if (dispatched) outbound.result(id, "connector", "POST", uri, 0, "none", started, OutboundLog.failure(e));
       else outbound.rejected("connector", "connector_credential", e);
@@ -456,8 +496,12 @@ public class IntegrationService {
   }
 
   private JsonNode call(ObjectNode c, String method, String path, JsonNode payload, String actor, boolean ai) {
+    return callWithHeaders(c, method, path, payload, actor, ai).body();
+  }
+
+  private CallResult callWithHeaders(ObjectNode c, String method, String path, JsonNode payload, String actor, boolean ai) {
     if (payload != null && multipart(c)) {
-      return callMultipart(c, path, payload, actor, ai);
+      return new CallResult(callMultipart(c, path, payload, actor, ai), new HttpHeaders());
     }
     URI uri = checkedTarget(c, path);
     String verb = HttpMethod.valueOf(method).name();
@@ -466,12 +510,12 @@ public class IntegrationService {
     store.audit(actor, "integration:" + verb, c.path("id").asText());
     if (c.path("authType").asText().equals("WINDOWS")) {
       if (windows == null) throw new IllegalArgumentException("Windows authentication transport is unavailable");
-      return windows.call(c, uri, verb, payload);
+      return new CallResult(windows.call(c, uri, verb, payload), new HttpHeaders());
     }
 
     boolean dispatched = false;
+    var credentials = new HttpHeaders();
     try {
-      var credentials = new HttpHeaders();
       auth(c, credentials);
       if (ai) AiEndpointSettings.apply(c, credentials, vault);
       outbound.start("connector", verb, uri, OutboundLog.scheme(credentials.getFirst(HttpHeaders.AUTHORIZATION)),
@@ -512,7 +556,7 @@ public class IntegrationService {
       if (driftMonitor != null) {
         try { driftMonitor.onSuccess(c, parsed); } catch (RuntimeException ignored) {}
       }
-      return parsed;
+      return new CallResult(parsed, entity.getHeaders());
     } catch (WebClientResponseException e) {
       int status = e.getStatusCode().value();
       if (driftMonitor != null) {
@@ -528,7 +572,9 @@ public class IntegrationService {
         case 429 -> "the provider rate limit was reached";
         default -> "check the configured endpoint and request payload";
       };
-      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice);
+      String detail = providerDetail(e, credentials);
+      throw new IllegalArgumentException("Provider returned HTTP " + e.getStatusCode().value() + ". " + advice
+        + (detail.isEmpty() ? "" : " Provider response: " + detail));
     } catch (IllegalArgumentException e) {
       if (dispatched) outbound.result(id, "connector", verb, uri, 0, "none", started, OutboundLog.failure(e));
       else outbound.rejected("connector", "connector_credential", e);
@@ -552,6 +598,28 @@ public class IntegrationService {
   private String redact(String text, String secret) {
     String quoted = TextNode.valueOf(secret).toString();
     return text.replace(secret, "REDACTED").replace(quoted.substring(1, quoted.length() - 1), "REDACTED");
+  }
+
+  /**
+   * Provider error detail for a failed call: the provider's response body
+   * (e.g. Atlassian's {@code errorMessages}), redacted of any credential
+   * material and truncated, so the real provider message survives in
+   * {@code lastError} instead of being discarded. Returns "" when the
+   * provider sent no body.
+   */
+  private String providerDetail(WebClientResponseException e, HttpHeaders credentials) {
+    String body = e.getResponseBodyAsString();
+    if (body == null || body.isBlank()) return "";
+    String detail = body;
+    if (credentials != null) {
+      for (var header : credentials.entrySet()) for (String value : header.getValue()) {
+        if (value.isBlank()) continue;
+        detail = redact(detail, value);
+        if (value.matches("(?i)^(Bearer|Basic) .+")) detail = redact(detail, value.substring(value.indexOf(' ') + 1));
+      }
+    }
+    detail = detail.replaceAll("\\s+", " ").trim();
+    return detail.length() > 500 ? detail.substring(0, 500) : detail;
   }
 
   public Map<String,Object> checkWindows(String id) {
@@ -680,7 +748,7 @@ public class IntegrationService {
       throw new IllegalArgumentException("Connection owner changed; request a new approval");
     }
     String state = config.path("state").asText("");
-    if (!state.isBlank() && Set.of("NOT_CONNECTED", "RECONNECT_REQUIRED").contains(state)) {
+    if (!state.isBlank() && com.apiintel.integrations.ConnectionState.BLOCKS_APPROVAL_EXECUTION.contains(state)) {
       throw new IllegalArgumentException("Reconnect required before executing this approval");
     }
   }

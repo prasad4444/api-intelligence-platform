@@ -1,6 +1,6 @@
 # Integration recipes
 
-All provider keys live in Integration Hub. They are separate from platform login credentials. Give tokens only the scopes necessary for intended operations. Saving or connecting a connector automatically approves its `baseUrl` host; `INTEGRATION_HOSTS` is an optional bootstrap list only.
+All provider keys live in Integration Hub. They are separate from platform login credentials. Give tokens only the scopes necessary for intended operations. Saving or connecting a connector does NOT approve its `baseUrl` host (ADR-01, F-SEC-01): a private host needs a separate admin-only, audited approval (`POST /api/admin/private-hosts`) or a listing in `INTEGRATION_HOSTS` / `integration-private-hosts`; `INTEGRATION_HOSTS` is an optional bootstrap list only.
 
 ## Optional Windows authentication
 
@@ -10,27 +10,21 @@ Each connector can select WINDOWS independently, with Negotiate or NTLM and eith
 
 Preset base URL: `https://api.devin.ai`; auth: Bearer; secret: `devin-token`; organization ID: your Devin organization. Choose allowed workspace roles and enable the connection. In the action console, select this connection.
 
-Read sessions:
+The platform implements the **Devin v1 API** (`DevinAdapter`: `POST /v1/sessions`, follow-up `POST /v1/sessions/{id}/message`, poll `GET /v1/session/{id}` until a terminal state — `finished` / `blocked` / `stopped` / `expired`). See `docs/adr/ADR-02-devin-api-version.md` for why v1 is pinned: the v1 adapter is implemented and fixture-tested, and no live Devin v3 tenant has been available to verify a v3 rewrite against. A Devin v3 account will fail against the v1 adapter — v3 migration is a follow-up gated on a live v3 account, not a silent switch.
 
-```text
-/v3/organizations/YOUR_ORG_ID/sessions
-```
-
-Propose a task:
+Start a session:
 
 ```json
 {
   "method": "POST",
-  "path": "/v3/organizations/YOUR_ORG_ID/sessions",
+  "path": "/v1/sessions",
   "body": {
-    "prompt": "Review the provided API contract and propose test improvements. Do not merge changes.",
-    "max_acu_limit": 2,
-    "title": "API contract review"
+    "prompt": "Review the provided API contract and propose test improvements. Do not merge changes."
   }
 }
 ```
 
-Inspect the exact payload, approve in the queue and execute. Query the returned session through the read console. Costs and available API scopes depend on the provider account. Current recipe follows [Devin v3 Create Session](https://docs.devin.ai/api-reference/v3/sessions/post-organizations-sessions); legacy v1 keys/endpoints are not interchangeable with v3.
+Inspect the exact payload, approve in the queue and execute. Query the returned session through the read console (`GET /v1/session/{id}`). Costs and available API scopes depend on the provider account.
 
 ## GitHub
 
@@ -47,6 +41,8 @@ Existing Cloud connections configured with Basic and an encrypted `email:api_tok
 ## Configurable AI request
 
 In Integration Hub, create or edit a connector for Friday, Stylus, Copilot or another provider and enable **Use a configurable AI request**. Paste the full HTTPS API URL. Choose `AUTHORIZATION` and paste the complete header **value**, for example `Bearer <token>`, into the credential field. The value is stored in the encrypted vault.
+
+Instead of typing the URL, method and headers by hand, use **Import from cURL (Network tab)**: in your browser, open DevTools → Network tab → right-click the AI request → Copy → Copy as cURL, then paste the command and click **Import**. The page fills in the URL, method, additional headers and JSON template automatically. The Authorization token goes into the encrypted credential field (shown masked as `Bearer ••••`); other sensitive headers become `{{vault:…}}` references whose values are saved to the vault when you save the connection. Cookies and browser-only headers (User-Agent, Accept-Encoding, Sec-Fetch-*, and similar) are not imported, because cookies are session-bound and the platform does not forward them. If the captured body is a JSON object, it becomes the template — replace the message text with `{{prompt}}` before saving. The pasted command is parsed in the browser only; it is never sent to the server or executed as shell.
 
 Copy the request's JSON payload shape into the template. Replace the message text with `{{prompt}}` and remove any credentials from the URL and payload. For example:
 
@@ -111,3 +107,4 @@ AI Copilot displays Microsoft Copilot, Devin, GitHub Copilot, and Stylus tabs by
 - Stylus accepts direct HTTP setup or redacted cURL templates. For example, use `-H 'Authorization: Bearer {{vault:stylus-token}}'`. Import parses the HTTP settings and never runs Bash. Export produces vault placeholders. File arguments, shell substitutions, and literal authorization values are rejected.
 
 Keep `INTEGRATION_HOSTS` and, where applicable, `INTEGRATION_PRIVATE_HOSTS` configured for your approved destination. Request IDs connect connection tests and execution errors to the backend console and Admin usage history. The feature works with the embedded SQLite default and the explicit H2 configuration.
+

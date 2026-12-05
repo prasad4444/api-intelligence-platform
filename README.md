@@ -2,6 +2,8 @@
 
 An engineering workspace for API contracts, requests, reusable tests, delivery planning and AI integrations. A Java 17 / Spring Boot 3 monolith serves a React + TypeScript + Tailwind UI from one executable jar. Flyway manages an embedded SQLite database by default.
 
+See the [platform guide](docs/PLATFORM_GUIDE.md) for the feature map, step-by-step provider setup, and GitHub branch selection, Postman exports, and Mermaid diagrams.
+
 ## Run locally as one Spring Boot application
 
 The production build runs the backend and React UI together from **one executable Spring Boot JAR**. You do not need a separate frontend server, Node process or external database at runtime.
@@ -15,7 +17,7 @@ Requires **JDK 17** (not JRE 8). Point `JAVA_HOME` at a JDK 17 install before Ma
 ```powershell
 git clone https://github.com/prasad4444/api-intelligence-platform.git
 cd api-intelligence-platform
-git checkout feat/unified-ai-chat-connection-studio
+git checkout main
 
 # Java 17 only — example Temurin path; adjust if yours differs
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-17.0.21.9-hotspot'
@@ -32,8 +34,7 @@ $env:ADMIN_PASSWORD = 'choose-a-long-unique-password'
 $env:DATABASE_URL = 'jdbc:sqlite:./data/platform.sqlite'   # optional — this is the default; SQLite only
 $env:PUBLIC_URL = 'http://localhost:8080'                 # OAuth redirect base for /api/oauth/callback
 
-mvn clean verify
-mvn -q exec:java "-Dexec.mainClass=com.microsoft.playwright.CLI" "-Dexec.args=install chromium"
+mvn clean install
 java -jar target\api-intelligence-platform-1.0.0-SNAPSHOT.jar
 ```
 
@@ -71,14 +72,60 @@ export VAULT_KEY='paste-your-saved-base64-32-byte-key-here'
 # Optional separate accounts:
 export DEVELOPER_PASSWORD='choose-a-different-password'
 export REVIEWER_PASSWORD='choose-another-password'
-mvn clean verify
-mvn -q exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"
+mvn clean install
 java -jar target/api-intelligence-platform-1.0.0-SNAPSHOT.jar
 ```
 
 Open http://localhost:8080 and sign in as `admin`. Optional accounts are `developer` and `reviewer`. There is no checked-in default password. Keep `VAULT_KEY` stable between restarts so saved credentials remain decryptable. The app binds to localhost by default and seeds a generic Commerce API, team, sprint, stories, collection, diagram and disabled connector catalog.
 
 The admin password is the value you assigned to `ADMIN_PASSWORD`. SQLite creates `data/platform.sqlite` in the working directory of the JAR. Existing SQLite files are upgraded with Flyway forward migrations (`V3__personal_connections.sql`). The application does not migrate existing H2 records into SQLite.
+
+### Chromium inside a company network
+
+Connection Studio and browser discovery need a Chromium binary. **The recommended setup on a company network is to skip the Playwright Chromium download entirely and use the Chrome already installed on the machine.** With either setting below, the platform launches the installed Chrome directly and never attempts the Playwright Chromium download — so the download failure in the next paragraph cannot happen.
+
+**Use installed Chrome (Windows):**
+
+```powershell
+# PowerShell, in the terminal that starts the app:
+$env:BROWSER_EXECUTABLE_PATH = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+# — or, equivalently —
+$env:BROWSER_CHANNEL = "chrome"
+```
+
+- `BROWSER_EXECUTABLE_PATH` is the full path to the installed `chrome.exe`. Standard 64-bit installs use `C:\Program Files\Google\Chrome\Application\chrome.exe`; older 32-bit installs use `C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`, and per-user installs live under `%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe`.
+- If Chrome is installed elsewhere, find the exact path in Chrome itself at `chrome://version` (read the **Executable Path** line), or right-click the Chrome shortcut → **Properties** → **Target**, or run `where chrome` in Command Prompt.
+- `BROWSER_CHANNEL=chrome` is the shorter alternative: it tells Playwright to launch the installed Google Chrome by channel name instead of a file path. Use it when the exact path varies between machines.
+- These map to `platform.browser.*` settings in `application.yml` (`executable-path`, `channel`); see [Connection Studio](docs/CONNECTION_STUDIO.md#running-inside-a-company-network).
+
+**Confirmed failure this replaces (2026-12-01, Windows, Playwright for Java):** Playwright tried to download Chromium 131.0.6778.33 (playwright build v1148, `chromium-win64.zip`) and failed on **every** mirror (`playwright.azureedge.net`, `playwright-akamai.azureedge.net`, `playwright-verizon.azureedge.net`) with `Error: self-signed certificate in certificate chain`, code `SELF_SIGNED_CERT_IN_CHAIN`, at `TLSSocket.onConnectSecure` — ending in `Failed to install browsers / Download failure, code=1`. Cause: the company network does TLS interception — its proxy re-signs TLS with a corporate CA that Node.js does not trust. This is a download problem, not a sandbox, headless, or display problem.
+
+**Secondary alternative — fix the download itself (only if installed Chrome is not an option):** trust the corporate CA for the download by pointing `NODE_EXTRA_CA_CERTS` at the company's root CA `.pem` file, set `HTTPS_PROXY` / `HTTP_PROXY` (and `NO_PROXY` for internal hosts) in the terminal, then re-run the install (`mvn -q exec:java -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`). If browsers are cached centrally, point Playwright at the shared cache with `PLAYWRIGHT_BROWSERS_PATH`. Never disable TLS verification to work around this.
+
+Other company-network issues, in order:
+
+1. **No display for the headed sign-in window** — Connection Studio opens a visible Chromium window. Run on a machine with a desktop, or force headless with `BROWSER_HEADLESS=true` (interactive sign-in then has no visible window; use headless discovery instead).
+2. **Linux: missing OS libraries** — the Java-side install has no `--with-deps` equivalent; install the system libraries with `npx playwright install --with-deps chromium` where Node is available.
+3. **Sandbox blocked by policy** — add `--no-sandbox` with `BROWSER_ARGS=--no-sandbox`. Only use this when company policy blocks the sandbox; it weakens Chromium's isolation.
+
+These map to `platform.browser.*` settings in `application.yml` (`executable-path`, `channel`, `args`, `headless`); see [Connection Studio](docs/CONNECTION_STUDIO.md#running-inside-a-company-network). When a launch fails, the session error names the likely cause and the setting to change.
+
+### Run in IntelliJ IDEA
+
+Open the root `pom.xml` as a Maven project and select JDK 17 or newer. Run
+`mvn clean install` first to build the React assets and run the backend tests.
+For a source run, create an Application configuration for
+`com.apiintel.PlatformApplication` with the project root as its working
+directory. Run Maven's `process-resources` goal before launch so IntelliJ has
+the built frontend resources. Alternatively, use a JAR Application configuration
+pointing to `target/api-intelligence-platform-1.0.0-SNAPSHOT.jar`.
+
+Set `ADMIN_PASSWORD` and your persistent `VAULT_KEY` under **Environment
+variables** in the run configuration. To use an organization-approved browser,
+set `BROWSER_EXECUTABLE_PATH` to its full executable path or select
+`BROWSER_CHANNEL=chrome`, `msedge`, or `chromium`. For a nonstandard Chromium
+install, use the executable path. Keep the default headed mode if you need to
+sign in through the Connection Studio browser window.
 
 ### Start again after building
 
@@ -128,7 +175,7 @@ The Postman-style workbench now includes request tabs, nested collections, param
 | Governance | Configurable lint rules, contract scores, actionable findings and persisted score trends |
 | Architecture | Live Mermaid preview, API-derived diagrams, saved sources, Mermaid and draw.io import/export with basic flowchart shapes and preserved source |
 | AI Copilot | OpenAI-compatible, Azure, Ollama and Anthropic adapters; assistants; explicit rule-based fallback; Friday space listing, SSE chat and approved streaming workflow signals |
-| Dev Utilities | Searchable local formatter, comparison, encoding, inspection, security, timestamp, UUID, cron and HTTP-status utilities |
+ | Dev Utilities | Searchable local JSON/YAML/XML formatting, text/JSON diff, Base64, JWT decode, SHA-256, regex, AES-GCM with PBKDF2, Postman and Mermaid generation from GitHub OpenAPI and Spring MVC files, plus timestamp, UUID, cron and HTTP-status utilities |
 | Integration Hub | Provider catalog, custom HTTP connectors, encrypted credential rotation, Bearer/Basic/API-key/OAuth2 client-credentials auth, per-connector roles, single-use action approvals |
 | Admin | Workspace role matrix, operational settings and audit trail |
 
@@ -143,14 +190,7 @@ The frontend uses a centralized light/dark design token system, grouped workspac
 
 Configure tools under **Integration Hub → Manage connection**. Credentials are encrypted in the vault and referenced by name; the application never offers an endpoint to retrieve their plaintext. For Basic authentication store `username:password`; for Bearer/PAT/API-key authentication store the token itself. Supplying a new credential rotates it.
 
-Destination hosts are approved automatically when you **save a connector** or **connect a personal account** (from that connector’s `baseUrl`). `INTEGRATION_HOSTS` / `INTEGRATION_PRIVATE_HOSTS` are optional bootstrap lists only.
-
-```bash
-# Optional bootstrap (usually unnecessary):
-# export INTEGRATION_HOSTS='api.github.com'
-```
-
-Generic Request Studio calls still block private destinations. Connector traffic to a private host is allowed after that host is saved/connected (or listed in `INTEGRATION_PRIVATE_HOSTS`). The Friday daemon continues to use the exact server-configured `FRIDAY_URL`. The server checks DNS answers and the connected peer, refuses redirect following, caps buffered responses at 2 MB and applies timeouts.
+Private destinations require separate administrator approval or a matching entry in `INTEGRATION_PRIVATE_HOSTS`. Use `INTEGRATION_HOSTS` for optional bootstrap allowlisting. Generic Request Studio calls block private destinations. The Friday daemon continues to use the exact server-configured `FRIDAY_URL`. The server checks DNS answers and the connected peer, refuses redirect following, caps buffered responses at 2 MB and applies timeouts.
 
 **Writes:** propose the exact method/path/body → inspect it in Approval queue → reviewer approves → authorized operator executes once. A changed connector revision invalidates its earlier approvals. Failure consumes the approval to avoid accidental duplicate writes; inspect provider state before proposing a retry. AI chat requests can incur provider charges and are initiated directly by the user.
 
@@ -207,7 +247,7 @@ See the [verification report and page screenshots](docs/VERIFICATION.md).
 | Microsoft 365 Copilot | Entra ID OAuth (auth code + PKCE, delegated) → Graph beta `/copilot/conversations` ; or browser pairing | Multi-turn chat, SSE streaming (`chatOverStream`) | Refresh token in vault; conversation id per chat | OAuth refresh, single-flight; else Reconnect | M365 Copilot add-on license; Entra app registration with delegated Sites.Read.All, Mail.Read, People.Read.All, OnlineMeetingTranscript.Read.All, Chat.Read, ChannelMessage.Read.All, ExternalItem.Read.All (admin consent typically); work/school accounts only; beta API |
 | GitHub Copilot | GitHub Models API (`models.github.ai/inference/chat/completions`) with PAT | Chat completions, SSE streaming, multi-turn | PAT in vault | None (re-enter PAT) | Fine-grained PAT needs `models:read`; free tier rate-limited, paid usage opt-in. A Copilot subscription itself has no public chat API |
 | Devin | Devin API v1 (`api.devin.ai/v1/sessions`) with personal/service API key | Task mode: session create, follow-up messages, polled status/progress, session link | Session id per conversation | None (re-enter key) | Devin plan with API access; usage consumes ACUs billed to the org |
-| Stylus / company AI gateways | Configured endpoint (JSON template, JSON/SSE mapping, multipart) or browser pairing | Chat; streaming when SSE | Credential or encrypted browser session | OAuth client refresh or one session refresh; else Reconnect | Endpoint host approval (auto on save); company auth method |
+| Stylus / company AI gateways | Configured endpoint (JSON template, JSON/SSE mapping, multipart) or browser pairing | Chat; streaming when SSE | Credential or encrypted browser session | OAuth client refresh or one session refresh; else Reconnect | Approved endpoint host; company auth method |
 | Custom web apps (paired) | Connection Studio recording → inferred connector | Chat via HTTP replay; browser-backed adapter when required; multi-step adapter | Encrypted storage state + profile | One coordinated refresh; MFA/CAPTCHA → User action required | User must be able to sign in interactively; site terms permitting automation |
 | Jira Cloud | OAuth 2.0 (3LO) or email + API token | JQL search (`/rest/api/3/search/jql`), issue details, context attach, approved create/update | Rotating refresh token in vault | Single-flight refresh, persist rotated token | Atlassian developer console OAuth app (for 3LO) |
 | Jira Data Center | PAT / existing auth | Search (`/rest/api/2/search`), issue, approved writes | Credential in vault | n/a | Network reachability, host approval |

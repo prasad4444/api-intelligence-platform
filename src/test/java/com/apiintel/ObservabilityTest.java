@@ -83,7 +83,7 @@ class ObservabilityTest {
       .thenAnswer(a -> java.net.URI.create(a.getArgument(0)));
     approved = new ApprovedHosts(store, guard, "", "", "http://localhost:18080");
     integrations = new IntegrationService(store, vault, guard, approved, "http://localhost:18080");
-    connections = new ConnectionService(store, vault, users, integrations, approved);
+    connections = new ConnectionService(store, vault, users, integrations, approved, org.mockito.Mockito.mock(com.apiintel.audit.AuditService.class));
     refresher = new com.apiintel.oauth.TokenRefresher(store, vault, approved);
     refresher.setActivity(new ActivityLog(db));
     jira = new JiraService(store, connections, integrations, refresher);
@@ -452,8 +452,8 @@ class ObservabilityTest {
   }
 
   @Test
-  void retryBackoffThenDead() throws Exception {
-    // report bound to a splunk connection that always 403s → ACCESS_REVOKED
+  void revokedCredentialsPauseTheRun() throws Exception {
+    // report bound to a splunk connection that returns HTTP 403
     server.stubFor(get(urlPathEqualTo("/services/server/info"))
         .willReturn(aResponse().withStatus(403)));
     var conn = splunkConnection("alice");
@@ -465,22 +465,17 @@ class ObservabilityTest {
     db.update("INSERT INTO schedule_runs(id,schedule_id,owner_id,execution_key,planned_at,status)"
         + " VALUES(?,?,?,?,?,'QUEUED')",
         runId, s.path("id").asText(), aliceId, "k|1", Instant.now().toString());
-    // first attempt fails → requeued with backoff
+    // Revoked credentials pause the run for owner reauthentication.
     engine.tick(); Thread.sleep(600);
     var run = schedules.runById(runId);
-    assertEquals("QUEUED", run.path("status").asText());
+    assertEquals("WAITING_FOR_LOGIN", run.path("status").asText());
     assertTrue(run.path("error").asText().contains("ACCESS_REVOKED"));
-    // next_attempt_at in the past → second attempt → DEAD
-    db.update("UPDATE schedule_runs SET next_attempt_at=? WHERE id=?",
-        Instant.now().minusSeconds(1).toString(), runId);
-    engine.tick(); Thread.sleep(600);
-    assertEquals("DEAD", schedules.runById(runId).path("status").asText());
     // owner notified exactly once
     assertEquals(1, notify.notifications("alice").stream()
         .filter(n -> String.valueOf(n.get("title") == null ? n.get("TITLE") : n.get("title"))
             .contains("credentials")).count());
     // connection marked reconnect
-    assertEquals("RECONNECT_REQUIRED",
+    assertEquals("SESSION_EXPIRED",
         store.get("connections", conn.path("id").asText()).path("state").asText());
   }
 

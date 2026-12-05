@@ -84,6 +84,7 @@ public class DemoData implements CommandLineRunner {
     for (String provider : new String[] {
       "github",
       "jira",
+      "confluence",
       "devin",
       "openai",
       "anthropic",
@@ -94,6 +95,9 @@ public class DemoData implements CommandLineRunner {
     }) {
       String base = switch (provider) {
         case "github" -> "https://api.github.com";
+        // Placeholder: replace <site> with the real Atlassian site subdomain
+        // (e.g. https://example.atlassian.net) before connecting.
+        case "confluence" -> "https://<site>.atlassian.net";
         case "devin" -> "https://api.devin.ai";
         case "openai" -> "https://api.openai.com";
         case "anthropic" -> "https://api.anthropic.com";
@@ -114,7 +118,9 @@ public class DemoData implements CommandLineRunner {
           ? "NONE"
           : provider.equals("anthropic")
             ? "API_KEY"
-            : "BEARER"
+            : provider.equals("confluence")
+              ? "JIRA_TOKEN"
+              : "BEARER"
       );
       c.put("secretRef", provider + "-token");
       c.put("headerName", "x-api-key");

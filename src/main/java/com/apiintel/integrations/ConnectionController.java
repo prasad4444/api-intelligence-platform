@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.security.Principal;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,14 +14,28 @@ import org.springframework.web.bind.annotation.*;
 public class ConnectionController {
 
   private final ConnectionService connections;
+  private final ConnectionHealthService health;
 
-  public ConnectionController(ConnectionService connections) {
+  @Autowired
+  public ConnectionController(ConnectionService connections, ConnectionHealthService health) {
     this.connections = connections;
+    this.health = health;
+  }
+
+  /** Tests that wire the controller by hand keep working without a health bean. */
+  public ConnectionController(ConnectionService connections) {
+    this(connections, new ConnectionHealthService(connections));
   }
 
   @GetMapping
   public List<ObjectNode> mine(Principal principal) {
     return connections.listMine(principal.getName());
+  }
+
+  /** Read-only health summary for the Connection Health dashboard. */
+  @GetMapping("/health")
+  public ObjectNode health(Principal principal) {
+    return health.health(principal.getName());
   }
 
   @GetMapping("/definitions")
@@ -48,14 +63,25 @@ public class ConnectionController {
   @PostMapping("/{id}/reconnect")
   @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
   public ObjectNode reconnect(@PathVariable String id, @RequestBody ObjectNode body, Principal principal) {
-    body.put("id", id);
-    return connections.connect(body, principal.getName());
+    return connections.reconnect(id, body, principal.getName());
   }
 
   @DeleteMapping("/{id}")
   @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
   public ObjectNode disconnect(@PathVariable String id, Principal principal) {
     return connections.disconnect(id, principal.getName());
+  }
+
+  @PostMapping("/{id}/delete")
+  @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
+  public ObjectNode delete(@PathVariable String id, Principal principal) {
+    return connections.deleteConnection(id, principal.getName());
+  }
+
+  @PostMapping("/dedupe")
+  @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
+  public ObjectNode dedupe(Principal principal) {
+    return connections.dedupeMine(principal.getName());
   }
 
   @GetMapping("/{id}")

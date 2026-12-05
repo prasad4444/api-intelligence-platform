@@ -33,7 +33,8 @@ public class UserController {
       String.valueOf(body.getOrDefault("password", "")),
       String.valueOf(body.getOrDefault("displayName", body.getOrDefault("username", ""))),
       roles,
-      !Boolean.FALSE.equals(body.get("enabled"))
+      !Boolean.FALSE.equals(body.get("enabled")),
+      body.containsKey("email") ? String.valueOf(body.get("email")) : null
     );
     return created;
   }
@@ -48,6 +49,7 @@ public class UserController {
     Boolean enabled = body.containsKey("enabled") ? Boolean.valueOf(String.valueOf(body.get("enabled"))) : null;
     String password = body.containsKey("password") ? String.valueOf(body.get("password")) : null;
     String display = body.containsKey("displayName") ? String.valueOf(body.get("displayName")) : null;
-    return users.update(id, display, roles, enabled, password);
+    String email = body.containsKey("email") ? String.valueOf(body.get("email")) : null;
+    return users.update(id, display, roles, enabled, password, email);
   }
 }

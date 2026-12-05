@@ -1,6 +1,7 @@
 package com.apiintel.connectors;
 
 import com.apiintel.alerts.AlertService;
+import com.apiintel.audit.AuditService;
 import com.apiintel.investigate.InvestigateService;
 import com.apiintel.integrations.ConnectionService;
 import com.apiintel.integrations.IntegrationService;
@@ -46,6 +47,8 @@ public class ConnectorService {
   private InvestigateService investigate;
   private JiraService jira;
   private SplunkService splunk;
+  /** V7 audit trail for activations/rollbacks (D7); optional so existing construction keeps working. */
+  private AuditService audit;
 
   @Value("${platform.features.service-dashboard:true}") private boolean fDashboard = true;
   @Value("${platform.features.playbooks:true}") private boolean fPlaybooks = true;
@@ -76,6 +79,13 @@ public class ConnectorService {
   @org.springframework.beans.factory.annotation.Autowired(required = false)
   void setSplunk(SplunkService v) { this.splunk = v; }
 
+  /** Optional V7 audit writer (activations + drift acknowledgement). */
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  void setAudit(AuditService v) { this.audit = v; }
+
+  /** Test hook: wire the V7 audit writer directly. */
+  public void audit(AuditService audit) { this.audit = audit; }
+
   /** Test hook: wire collaborators directly. */
   public void wire(ReportService reports, AlertService alerts, InvestigateService investigate,
                    JiraService jira, SplunkService splunk) {
@@ -96,16 +106,38 @@ public class ConnectorService {
 
   // ---------- connector versions ----------
 
-  /** Save a new DRAFT connector version; schemaHash fingerprints the response shape. */
+  /**
+   * Save a new DRAFT connector version.
+   *
+   * <p>D5 — {@code schemaHash} is the shape hash of a <em>sample
+   * response</em>, the same domain {@link DriftMonitor#onSuccess} hashes
+   * live responses against. The caller sends the sample as
+   * {@code sampleResponse} (the UI collects it when saving a version);
+   * the server also accepts an explicit {@code schemaHash} or computes
+   * one from {@code config.lastProbeResponse} (the last probe response,
+   * when the connector stores it). The old code hashed
+   * {@code config.responseSchema} — a JSON-schema <em>document</em> — so
+   * a saved version could never match a live response shape and drift
+   * either false-positived or (because the UI never sent a schema) was
+   * blank and the check was skipped entirely. The schema document is no
+   * longer hashed. {@code schemaHashSource} records where the hash came
+   * from ({@code sample} / {@code probe} / {@code explicit} / {@code none}).
+   */
   public ObjectNode saveVersion(String connectionId, ObjectNode input, String username) {
     var connection = connections.getOwned(connectionId, username);
     ObjectNode config = input.path("config").isObject()
         ? (ObjectNode) input.get("config") : input;
-    String schemaHash = input.path("schemaHash").asText(
-        config.path("responseSchema").isMissingNode() ? ""
-            : DriftMonitor.shapeHash(config.get("responseSchema")));
-    if (schemaHash.isBlank() && config.has("responseSchema")) {
-      schemaHash = DriftMonitor.shapeHash(config.get("responseSchema"));
+    String schemaHash = "";
+    String schemaHashSource = "none";
+    if (input.hasNonNull("sampleResponse")) {
+      schemaHash = DriftMonitor.shapeHash(input.get("sampleResponse"));
+      schemaHashSource = "sample";
+    } else if (input.hasNonNull("schemaHash")) {
+      schemaHash = input.path("schemaHash").asText("");
+      schemaHashSource = schemaHash.isBlank() ? "none" : "explicit";
+    } else if (config.hasNonNull("lastProbeResponse")) {
+      schemaHash = DriftMonitor.shapeHash(config.get("lastProbeResponse"));
+      schemaHashSource = schemaHash.isBlank() ? "none" : "probe";
     }
     int version = (int) store.list("connector-versions").stream()
         .filter(v -> connectionId.equals(v.path("connectionId").asText())).count() + 1;
@@ -115,6 +147,7 @@ public class ConnectorService {
     v.put("connectionId", connectionId);
     v.put("version", version);
     v.put("schemaHash", schemaHash);
+    v.put("schemaHashSource", schemaHashSource);
     v.put("status", "DRAFT");
     v.set("config", config.deepCopy());
     v.put("createdAt", Instant.now().toString());
@@ -143,12 +176,24 @@ public class ConnectorService {
     return store.save("connector-versions", v, username);
   }
 
-  /** Activate a VALIDATED version; the previous ACTIVE becomes SUPERSEDED. */
+  /**
+   * Activate a VALIDATED version; the previous ACTIVE becomes SUPERSEDED.
+   *
+   * <p>D7 — one-click rollback: a SUPERSEDED version can be re-activated
+   * directly (it was previously VALIDATED before it was superseded, so no
+   * new validation round is required). The re-activation supersedes the
+   * currently ACTIVE version, exactly like a normal activation, and is
+   * audited in V7 as a rollback. Activation (and re-activation) is
+   * audited via {@code connector:activate} with the version number in the
+   * reason — activations previously left no V7 audit record at all.
+   */
   public ObjectNode activate(String versionId, String username) {
     var v = ownedVersion(versionId, username);
-    if (!"VALIDATED".equals(v.path("status").asText())) {
-      throw new IllegalArgumentException("Only a VALIDATED version can be activated");
+    String status = v.path("status").asText("");
+    if (!"VALIDATED".equals(status) && !"SUPERSEDED".equals(status)) {
+      throw new IllegalArgumentException("Only a VALIDATED or SUPERSEDED version can be activated");
     }
+    boolean rollback = "SUPERSEDED".equals(status);
     for (ObjectNode other : store.list("connector-versions")) {
       if (v.path("connectionId").asText().equals(other.path("connectionId").asText())
           && "ACTIVE".equals(other.path("status").asText())
@@ -159,6 +204,7 @@ public class ConnectorService {
     }
     v.put("status", "ACTIVE");
     v.put("activatedAt", Instant.now().toString());
+    if (rollback) v.put("reactivatedAt", Instant.now().toString());
     v = store.save("connector-versions", v, username);
     // Propagate config + schema hash onto the connection for execution-time drift checks.
     var connection = connections.getOwned(v.path("connectionId").asText(), username);
@@ -166,8 +212,45 @@ public class ConnectorService {
     if (!v.path("schemaHash").asText("").isBlank()) {
       connection.put("schemaHash", v.path("schemaHash").asText());
     }
+    // A (re-)activation clears a stale drift flag: the activated version's
+    // hash is the new expectation, so a drift raised against the old
+    // version must not keep the connector DEGRADED.
+    if (connection.path("driftDetected").asBoolean(false)) {
+      connection.put("driftDetected", false);
+      connection.put("health", "OK");
+      connection.remove("driftAt");
+    }
     connections.redact(store.save("connections", connection, username));
+    if (audit != null) {
+      audit.record(username, "connector:activate", connection.path("provider").asText(""),
+          connection.path("id").asText(), "success",
+          (rollback ? "Re-activated SUPERSEDED connector version v" : "Activated connector version v")
+              + v.path("version").asInt() + (rollback ? " (rollback)" : ""));
+    }
     return v;
+  }
+
+  /**
+   * D5 — acknowledges a drift flag on a connection: the engineer has seen
+   * the schema change (for example after activating a new version, or
+   * after confirming the provider changed its response on purpose) and
+   * the connector returns to OK until the next mismatch. Clearing is
+   * audited in V7. This does not change the stored {@code schemaHash} —
+   * use a new version activation to adopt a new expected shape.
+   */
+  public ObjectNode acknowledgeDrift(String connectionId, String username) {
+    var connection = connections.getOwned(connectionId, username);
+    connection.put("driftDetected", false);
+    connection.put("health", "OK");
+    connection.put("driftClearedAt", Instant.now().toString());
+    connection.remove("driftAt");
+    var saved = connections.redact(store.save("connections", connection, username));
+    if (audit != null) {
+      audit.record(username, "connector:drift-acknowledged", connection.path("provider").asText(""),
+          connection.path("id").asText(), "success",
+          "Drift acknowledged for connection " + connection.path("name").asText(""));
+    }
+    return saved;
   }
 
   // ---------- health ----------
@@ -190,6 +273,10 @@ public class ConnectorService {
       h.put("errorRate", execs + fails == 0 ? 0 : (double) fails / (execs + fails));
       h.put("lastSuccessAt", c.path("lastSuccessAt").asText(""));
       h.put("driftDetected", c.path("driftDetected").asBoolean(false));
+      h.put("driftAt", c.path("driftAt").asText(""));
+      h.put("driftExpectedHash", c.path("driftExpectedHash").asText(""));
+      h.put("driftActualHash", c.path("driftActualHash").asText(""));
+      h.put("schemaHash", c.path("schemaHash").asText(""));
       h.put("health", c.path("health").asText(
           c.path("driftDetected").asBoolean(false) ? "DEGRADED" : "OK"));
       out.add(h);

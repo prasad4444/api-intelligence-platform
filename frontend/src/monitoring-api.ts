@@ -155,6 +155,8 @@ export const api = {
     post("/connectors/" + connectionId + "/versions", input),
   validateVersion: (id: string): Promise<Row> => post("/connectors/versions/" + id + "/validate", {}),
   activateVersion: (id: string): Promise<Row> => post("/connectors/versions/" + id + "/activate", {}),
+  acknowledgeDrift: (connectionId: string): Promise<Row> =>
+    post("/connectors/" + connectionId + "/drift/acknowledge", {}),
   codegen: (connectionId: string, input: Row): Promise<Row> =>
     post("/connectors/" + connectionId + "/codegen", input),
   validateGenerated: (connectionId: string, input: Row): Promise<Row> =>
@@ -183,4 +185,19 @@ export const api = {
   },
   inferCaptures: (captures: Row[], promptMarker: string): Promise<Row> =>
     post("/studio/har/infer", { captures, promptMarker }),
+  // browser compatibility diagnostics (§10, D16)
+  browserDiagnostics: (): Promise<Row> => request("/studio/browser/diagnostics"),
+  diagnoseBrowserError: (error: string): Promise<Row> =>
+    post("/studio/browser/diagnose", { error }),
+  // browser UI operations (§12)
+  uiOperations: (connectionId: string): Promise<Row[]> =>
+    request("/studio/ui-operations?connectionId=" + encodeURIComponent(connectionId)),
+  saveUiOperation: (input: Row): Promise<Row> => post("/studio/ui-operations", input),
+  uiOperation: (id: string): Promise<Row> => request("/studio/ui-operations/" + id),
+  runUiOperation: (id: string, input: Row = {}): Promise<Row> =>
+    post("/studio/ui-operations/" + id + "/run", input),
+  uiOperationRuns: (id: string): Promise<Row[]> =>
+    request("/studio/ui-operations/" + id + "/runs"),
+  cancelUiRun: (runId: string): Promise<Row> =>
+    post("/studio/ui-operations/runs/" + runId + "/cancel", {}),
 };

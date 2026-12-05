@@ -30,15 +30,42 @@ platform:
   friday-url: ${FRIDAY_URL:http://localhost:18080}
   public-url: ${PUBLIC_URL:http://localhost:8080}
   browser-profiles: ${BROWSER_PROFILES:./data/browser-profiles}
-  # Optional bootstrap only. Saving a connector or personal connection auto-approves its host.
+  # Optional bootstrap only. Saving a connector or personal connection NO
+  # LONGER auto-approves its host (ADR-01, F-SEC-01): a private host needs a
+  # separate admin-only, audited approval (POST /api/admin/private-hosts),
+  # or a listing here / in integration-private-hosts.
   integration-hosts: ${INTEGRATION_HOSTS:}
   integration-private-hosts: ${INTEGRATION_PRIVATE_HOSTS:}
   windows-auth-hosts: ${WINDOWS_AUTH_HOSTS:}
   windows-curl: ${WINDOWS_CURL:curl.exe}
+  policy:
+    # Restricted-environment policy modes (§55, F-55-01). Comma-separated
+    # mode names; empty means no modes active. Example:
+    # POLICY_MODES=NO_EXTERNAL_AI,NO_BROWSER_AUTOMATION
+    # See docs/RESTRICTED_ENVIRONMENT_MODE.md. Modes are startup
+    # configuration only — they cannot be changed through the API.
+    modes: ${POLICY_MODES:}
   scheduler:
     enabled: ${SCHEDULER_ENABLED:true}
   notify:
     allowed-email-domains: ${NOTIFY_ALLOWED_EMAIL_DOMAINS:}
+  outlook:
+    client-id: ${OUTLOOK_CLIENT_ID:}
+    client-secret: ${OUTLOOK_CLIENT_SECRET:}
+    refresh-token: ${OUTLOOK_REFRESH_TOKEN:}
+  browser:
+    executable-path: ${BROWSER_EXECUTABLE_PATH:}
+    channel: ${BROWSER_CHANNEL:}
+    args: ${BROWSER_ARGS:}
+    headless: ${BROWSER_HEADLESS:}
+    # Concurrency bounds (D8, §15). A run/studio/discovery session holds
+    # one browser slot; over-limit attempts fail with 429. See
+    # BrowserSessionLimits for the defaults.
+    max-studio-sessions-per-user: ${BROWSER_MAX_STUDIO_SESSIONS_PER_USER:2}
+    max-discovery-sessions-per-user: ${BROWSER_MAX_DISCOVERY_SESSIONS_PER_USER:2}
+    max-browsers: ${BROWSER_MAX_BROWSERS:4}
+    max-browsers-per-user: ${BROWSER_MAX_BROWSERS_PER_USER:2}
+    studio-idle-minutes: ${BROWSER_STUDIO_IDLE_MINUTES:30}
   retention:
     raw-events-days: ${RETENTION_RAW_EVENTS_DAYS:7}
     snapshots-days: ${RETENTION_SNAPSHOTS_DAYS:90}
@@ -51,3 +78,4 @@ platform:
 logging:
   level:
     com.apiintel.diagnostics: ${APIINTEL_LOG_LEVEL:INFO}
+
