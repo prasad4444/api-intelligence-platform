@@ -1426,7 +1426,8 @@ export function Architecture({ data, spec, run, edit }: PageProps) {
   const [source, setSource] = useState(
       "flowchart TD\n Client --> Gateway\n Gateway --> Orders\n Gateway --> Payments\n Orders --> Database\n Payments --> Database",
     ),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [zoom, setZoom] = useState(1);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let active = true;
@@ -1544,8 +1545,48 @@ export function Architecture({ data, spec, run, edit }: PageProps) {
           </small>
         </Panel>
         <Panel title="Live preview">
-          {error && <p className="error" role="alert">{error}</p>}
-          <div className="diagram" ref={container} />
+          <div className="diagram-toolbar" aria-label="Diagram view controls">
+            <button aria-label="Zoom diagram out" onClick={() => setZoom(value => Math.max(.4, Number((value - .15).toFixed(2))))}>−</button>
+            <span>{Math.round(zoom * 100)}%</span>
+            <button aria-label="Zoom diagram in" onClick={() => setZoom(value => Math.min(2.5, Number((value + .15).toFixed(2))))}>+</button>
+            <button onClick={() => setZoom(1)}>Reset</button>
+            <button
+              onClick={() => {
+                const svg = container.current?.querySelector("svg");
+                if (svg) download("architecture.svg", new XMLSerializer().serializeToString(svg), "image/svg+xml");
+              }}
+            >
+              SVG
+            </button>
+          </div>
+          {error && <p className="error">{error}</p>}
+          <div className="diagram-canvas" role="region" aria-label="Interactive architecture diagram" tabIndex={0}>
+            <div className="diagram diagram-zoom" ref={container} style={{ transform: `scale(${zoom})` }} />
+          </div>
+          <p className="muted small-note">Use the zoom controls or keyboard-focus the canvas and scroll to inspect large dependency graphs. SVG export reflects the current diagram source.</p>
+        </Panel>
+      </div>
+      <div className="two-cols architecture-insights">
+        <Panel title="API dependency inventory">
+          {spec?.document?.paths ? (
+            <div className="compact-list">
+              {Object.entries(spec.document.paths).slice(0, 8).map(([path, operations]) => (
+                <div className="compact-row" key={path}>
+                  <code>{path}</code>
+                  <Badge>{Object.keys(operations || {}).filter(method => ["get","post","put","patch","delete"].includes(method)).join(" · ").toUpperCase() || "API"}</Badge>
+                </div>
+              ))}
+              {Object.keys(spec.document.paths).length > 8 && <p className="muted">Showing 8 of {Object.keys(spec.document.paths).length} endpoints.</p>}
+            </div>
+          ) : <Empty text="Load an API contract to derive dependency relationships from real endpoint definitions." />}
+        </Panel>
+        <Panel title="Architecture interpretation">
+          <div className="compact-list">
+            <div className="compact-row"><span>Diagram format</span><Badge tone="blue">Mermaid</Badge></div>
+            <div className="compact-row"><span>Runtime service health</span><Badge tone="yellow">Not instrumented</Badge></div>
+            <div className="compact-row"><span>Source security</span><Badge tone="green">Strict rendering</Badge></div>
+          </div>
+          <p className="muted">Generate a baseline from the selected contract, then edit the source to represent owned services, queues, databases and external dependencies. This view intentionally does not infer production health without observability evidence.</p>
         </Panel>
       </div>
       <Panel title="Saved diagrams" action={<Badge>{(data.diagrams || []).length}</Badge>}>
@@ -1947,6 +1988,83 @@ export function Integrations({ data, run, edit, reload, setPage }: PageProps) {
     </>
   );
 }
+
+function objectRecord(value: unknown): Row | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Row : null;
+}
+
+function displayText(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+
+function decodeBase64Utf8(value: string): string {
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(value.replace(/\s/g, "")), character => character.charCodeAt(0)));
+  } catch {
+    return "Unable to decode the file content returned by GitHub.";
+  }
+}
+
+function GitHubResultView({ result, onOpenPath }: { result: unknown; onOpenPath: (path: string) => void }) {
+  if (Array.isArray(result) && result.length && result.every(item => objectRecord(item)?.path && objectRecord(item)?.type)) {
+    return <div className="github-browser-list">
+      {result.map(item => {
+        const row = objectRecord(item)!;
+        const itemPath = displayText(row.path);
+        return <div className="github-browser-row" key={itemPath}>
+          <div>
+            <strong>{displayText(row.name) || itemPath}</strong>
+            <span>{itemPath}</span>
+          </div>
+          <div className="github-row-meta">
+            <Badge tone={row.type === "dir" ? "blue" : "purple"}>{displayText(row.type) || "item"}</Badge>
+            {typeof row.size === "number" && <span>{row.size.toLocaleString()} bytes</span>}
+            <button onClick={() => onOpenPath(itemPath)}>Open</button>
+          </div>
+        </div>;
+      })}
+    </div>;
+  }
+  if (Array.isArray(result) && result.length && result.every(item => objectRecord(item)?.number && objectRecord(item)?.title)) {
+    return <div className="github-pr-list">
+      {result.map(item => {
+        const row = objectRecord(item)!;
+        const user = objectRecord(row.user);
+        const head = objectRecord(row.head);
+        return <article className="github-pr-card" key={displayText(row.number) || displayText(row.id)}>
+          <div>
+            <div className="github-pr-title">#{displayText(row.number)} {displayText(row.title)}</div>
+            <div className="github-pr-meta">
+              <span>{displayText(user?.login) || "Unknown author"}</span>
+              <span>{displayText(head?.ref)}</span>
+              <span>Updated {displayText(row.updated_at) || "recently"}</span>
+            </div>
+          </div>
+          <div className="github-row-meta">
+            {row.draft ? <Badge tone="yellow">Draft</Badge> : <Badge tone="green">Open</Badge>}
+            {typeof row.html_url === "string" && <a className="button" href={row.html_url} target="_blank" rel="noreferrer">GitHub</a>}
+          </div>
+        </article>;
+      })}
+    </div>;
+  }
+  const record = objectRecord(result);
+  if (record?.content && record.encoding === "base64") {
+    const filePath = displayText(record.path);
+    return <div className="github-file-view">
+      <div className="github-file-header">
+        <div>
+          <strong>{displayText(record.name) || filePath}</strong>
+          <span>{filePath} · {typeof record.size === "number" ? record.size.toLocaleString() + " bytes" : "size unavailable"}</span>
+        </div>
+        <button onClick={() => download(displayText(record.name) || "github-file.txt", decodeBase64Utf8(displayText(record.content)), "text/plain")}>Download</button>
+      </div>
+      <pre className="code-output">{decodeBase64Utf8(displayText(record.content)).slice(0, 20000)}</pre>
+    </div>;
+  }
+  return <JsonView value={result} />;
+}
+
 export function GitHubPage({ data, run, reload, setPage }: PageProps) {
   const personal = (data.connections || []).filter((i) => i.provider === "github");
   const shared = data.integrations?.filter((i) => i.provider === "github") || [];
@@ -2022,6 +2140,17 @@ export function GitHubPage({ data, run, reload, setPage }: PageProps) {
   function propose(action: Row) {
     return run(async () =>
       setResult(await post("/integrations/" + c?.id + "/proposals", action)),
+    );
+  }
+  async function browseRepositoryPath(nextPath = path) {
+    if (!c?.id) return;
+    setPath(nextPath);
+    await run(async () =>
+      setResult(
+        await post("/integrations/" + c.id + "/read", {
+          path: "/repos/" + repo + "/contents/" + nextPath,
+        }),
+      ),
     );
   }
   const steps = [
@@ -2511,7 +2640,11 @@ export function GitHubPage({ data, run, reload, setPage }: PageProps) {
       </Panel>
       {result !== null && (
         <Panel title="GitHub response">
-          <JsonView value={result} />
+          <GitHubResultView result={result} onOpenPath={itemPath => void browseRepositoryPath(itemPath)} />
+          <details className="technical-disclosure">
+            <summary>Raw GitHub response</summary>
+            <JsonView value={result} />
+          </details>
         </Panel>
       )}
     </>
@@ -2520,6 +2653,7 @@ export function GitHubPage({ data, run, reload, setPage }: PageProps) {
 export function Copilot(props: PageProps) {
   const { data, run, reload, spec, roles } = props;
   const [provider, setProvider] = useState("fallback"),
+    [aiWorkspaceMode, setAiWorkspaceMode] = useState<"chat" | "configure">("chat"),
     [assistant, setAssistant] = useState("API reviewer"),
     [promptText, setPrompt] = useState(
       "Review this API for missing error responses and authentication requirements.",
@@ -2558,49 +2692,32 @@ export function Copilot(props: PageProps) {
   const chatProviders = (data.integrations || []).filter(supportsChat);
   return (
     <>
-      <PageHeader
-        eyebrow="Intelligence · AI Copilot"
-        title="AI Copilot"
-        description="Ask an assistant, stream a Friday space chat, and review AI drafts. Answers show the actual provider used — the rule-based fallback never pretends to be an AI model."
-      />
-      <AiTools data={data} spec={spec} roles={roles} reload={reload} setPage={props.setPage} renderEditor={(value, close, select) =>
-        <ConnectorEditor value={value} onClose={close} referencesOnly onSave={async config => {
-          const saved = await post("/integrations", config);
-          await reload(["integrations"]);
-          select(saved);
-        }} />}
-      />
-      <div className="two-cols">
-        <Panel title="AI workbench" action={<Badge tone={provider === "fallback" ? "neutral" : "purple"}>{provider === "fallback" ? "Rule-based fallback" : "AI provider"}</Badge>}>
-          <div className="two-cols compact">
-            <Field label="Provider">
-              <select
-                value={provider}
-                onChange={(e) => setProvider(e.target.value)}
-              >
-                <option value="fallback">
-                  Rule-based fallback · no credentials
-                </option>
-                {chatProviders
-                  .map((c) => (
-                    <option key={c.id} value={c.id} disabled={!c.enabled}>
-                      {c.name} {c.enabled ? "" : "· disabled"}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-            <Field label="Assistant">
-              <select
-                value={assistant}
-                onChange={(e) => setAssistant(e.target.value)}
-              >
-                {[
-                  "API reviewer",
-                  "Test designer",
-                  "Delivery planner",
-                  "Architecture reviewer",
-                ].map((a) => (
-                  <option key={a}>{a}</option>
+    <PageHeader eyebrow="AI Copilot" title="Copilot" description="Ground answers in your APIs, generate tests, and investigate failures with cited context." />
+      <AiTools data={data} spec={spec} roles={roles} setPage={props.setPage} reload={reload} mode={aiWorkspaceMode} onModeChange={setAiWorkspaceMode} renderEditor={(value, close, select) =>
+      <ConnectorEditor value={value} onClose={close} referencesOnly onSave={async config => {
+        const saved = await post("/integrations", config);
+        await reload(["integrations"]);
+        select(saved);
+      }} />}
+    />
+    {aiWorkspaceMode === "configure" && <>
+    <div className="two-cols">
+      <Panel title="AI workbench">
+        <div className="two-cols compact">
+          <Field label="Provider">
+            <select
+              value={provider}
+              onChange={(e) => setProvider(e.target.value)}
+            >
+              <option value="fallback">
+                Rule-based fallback · no credentials
+              </option>
+              {data.integrations
+                ?.filter(supportsChat)
+                .map((c) => (
+                  <option key={c.id} value={c.id} disabled={!c.enabled}>
+                    {c.name} {c.enabled ? "" : "· disabled"}
+                  </option>
                 ))}
               </select>
             </Field>
@@ -2838,7 +2955,20 @@ export function Utilities({ data, setPage }: PageProps) {
     [left, setLeft] = useState('{"hello":"world"}'),
     [right, setRight] = useState(""),
     [output, setOutput] = useState(""),
-    [password, setPassword] = useState("");
+    [password, setPassword] = useState(""),
+    [utilitySearch, setUtilitySearch] = useState("");
+  const utilityGroups = [
+    ["Formatters", ["JSON format", "YAML format", "XML format", "SQL format"]],
+    ["Compare", ["Text compare", "JSON compare", "YAML compare", "XML compare"]],
+    ["Encoding", ["Base64 encode", "Base64 decode", "URL encode", "URL decode"]],
+    ["Inspect", ["JWT decode", "SHA-256", "Regex"]],
+    ["Security", ["AES encrypt", "AES decrypt"]],
+    ["Time and identifiers", ["Timestamp converter", "UUID generator", "Cron helper", "HTTP status reference"]],
+  ] as const;
+  const utilityQuery = utilitySearch.trim().toLowerCase();
+  const visibleUtilityGroups = utilityGroups
+    .map(([group, tools]) => [group, tools.filter(name => !utilityQuery || (group + " " + name).toLowerCase().includes(utilityQuery))] as const)
+    .filter(([, tools]) => tools.length);
   async function execute() {
     try {
       let result = "";
@@ -2891,6 +3021,12 @@ export function Utilities({ data, setPage }: PageProps) {
             Uint8Array.from(atob(left), (c) => c.charCodeAt(0)),
           );
           break;
+        case "URL encode":
+          result = encodeURIComponent(left);
+          break;
+        case "URL decode":
+          result = decodeURIComponent(left);
+          break;
         case "JWT decode": {
           const parts = left.split(".");
           const decode = (s: string) =>
@@ -2928,6 +3064,35 @@ export function Utilities({ data, setPage }: PageProps) {
           break;
         case "Regex": {
           result = pretty(await safeRegex(left, right));
+          break;
+        }
+        case "Timestamp converter": {
+          const numeric = /^\d{10,13}$/.test(left.trim()) ? Number(left.trim()) : NaN;
+          const milliseconds = Number.isFinite(numeric) ? (left.trim().length === 10 ? numeric * 1000 : numeric) : Date.parse(left);
+          if (!Number.isFinite(milliseconds)) throw new Error("Enter a Unix timestamp or ISO date/time");
+          const date = new Date(milliseconds);
+          result = pretty({ iso: date.toISOString(), local: date.toLocaleString(), unixSeconds: Math.floor(date.getTime() / 1000), unixMilliseconds: date.getTime() });
+          break;
+        }
+        case "UUID generator":
+          result = crypto.randomUUID();
+          break;
+        case "Cron helper": {
+          const parts = left.trim().split(/\s+/).filter(Boolean);
+          if (![5, 6].includes(parts.length)) throw new Error("Enter a five or six field cron expression");
+          const labels = parts.length === 5 ? ["minute", "hour", "day of month", "month", "day of week"] : ["second", "minute", "hour", "day of month", "month", "day of week"];
+          result = pretty(Object.fromEntries(parts.map((value, index) => [labels[index], value])));
+          break;
+        }
+        case "HTTP status reference": {
+          const statuses: Record<string, string> = {
+            "200": "OK", "201": "Created", "202": "Accepted", "204": "No content",
+            "301": "Moved permanently", "302": "Found", "304": "Not modified",
+            "400": "Bad request", "401": "Unauthorized", "403": "Forbidden", "404": "Not found", "409": "Conflict", "422": "Unprocessable content", "429": "Too many requests",
+            "500": "Internal server error", "502": "Bad gateway", "503": "Service unavailable", "504": "Gateway timeout",
+          };
+          const query = left.trim();
+          result = pretty(query ? Object.fromEntries(Object.entries(statuses).filter(([code, text]) => code.includes(query) || text.toLowerCase().includes(query.toLowerCase()))) : statuses);
           break;
         }
         case "AES encrypt":
@@ -2993,41 +3158,27 @@ export function Utilities({ data, setPage }: PageProps) {
   const activeTool = utilityTools.find((t) => t.name === tool) || utilityTools[0];
   return (
     <>
-      <PageHeader
-        eyebrow="Development · Dev Utilities"
-        title="Dev Utilities"
-        description="Format, compare, encode and hash in your browser, or generate a Postman collection from GitHub."
-      />
-      <GitHubPostman connections={githubConnections} onConnect={() => setPage("GitHub")} />
-      <div
-        role="group"
-        aria-label="Choose a tool"
-        style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 8, marginBottom: 16 }}
-      >
-        {utilityTools.map((t) => (
-          <button
-            key={t.name}
-            aria-pressed={tool === t.name}
-            onClick={() => setTool(t.name)}
-            style={{
-              flexDirection: "column",
-              alignItems: "flex-start",
-              gap: 2,
-              padding: "10px 12px",
-              whiteSpace: "normal",
-              textAlign: "left",
-              height: "100%",
-              ...(tool === t.name
-                ? { borderColor: "var(--accent)", background: "var(--selected)" }
-                : {}),
-            }}
-          >
-            <strong style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <Wrench size={14} /> {t.name}
-            </strong>
-            <span className="muted" style={{ fontWeight: 400 }}>{t.description}</span>
-          </button>
+      <PageHeader eyebrow="Dev Utilities" title="Utilities" description="Local-only formatters, encoders, inspectors and generators. Nothing leaves your browser." />
+      <GitHubPostman connections={githubConnections} setPage={setPage} />
+      <div className="utility-browser">
+        <input aria-label="Search developer utilities" placeholder="Search utilities…" value={utilitySearch} onChange={event => setUtilitySearch(event.target.value)} />
+        {visibleUtilityGroups.map(([group, tools]) => (
+          <section className="utility-group" key={group}>
+            <h3>{group}</h3>
+            <div className="utility-tabs">
+              {tools.map((t) => (
+                <button
+                  className={tool === t ? "selected" : ""}
+                  key={t}
+                  onClick={() => setTool(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </section>
         ))}
+        {!visibleUtilityGroups.length && <div className="empty"><p>No utilities match this search.</p></div>}
       </div>
       <span className="section-label">{activeTool.name} — {activeTool.description}</span>
       <div className="two-cols" style={{ marginTop: 8 }}>

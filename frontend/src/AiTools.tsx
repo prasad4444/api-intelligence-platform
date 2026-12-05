@@ -27,14 +27,21 @@ function connectionStateTone(state: string): string {
   return "neutral";
 }
 
-export default function AiTools({ data, spec, roles, renderEditor, reload, setPage }: Pick<PageProps, "data" | "spec" | "roles" | "reload"> & {
+export default function AiTools({ data, spec, roles, renderEditor, reload, setPage, mode: controlledMode, onModeChange }: Pick<PageProps, "data" | "spec" | "roles" | "reload"> & {
   // Optional until the pages chunk passes setPage through (pages.tsx renders
   // AiTools without it today); PersonalConnections degrades to counts-only
   // when it is absent, so nothing breaks either way.
   setPage?: PageProps["setPage"];
   renderEditor: (connection: Row, onClose: () => void, onSaved: (saved: Row) => void) => ReactNode;
+  mode?: "chat" | "configure";
+  onModeChange?: (mode: "chat" | "configure") => void;
 }) {
-  const [mode, setMode] = useState<"chat" | "configure">("configure");
+  const [internalMode, setInternalMode] = useState<"chat" | "configure">("chat");
+  const mode = controlledMode || internalMode;
+  const setMode = (next: "chat" | "configure") => {
+    setInternalMode(next);
+    onModeChange?.(next);
+  };
   const [active, setActive] = useState<string>(providers[0][0]);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [editor, setEditor] = useState<Row>();

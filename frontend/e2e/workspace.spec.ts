@@ -23,7 +23,8 @@ async function login(page: any) {
     page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
   const seed=page.locator('select[aria-label="API version"] option').filter({hasText:"Commerce API"}).first();
-  await seed.waitFor({state:"attached"});await page.getByLabel("API version").selectOption(await seed.getAttribute("value"));
+  await seed.waitFor({state:"attached"});
+  if (await page.getByLabel("API version").isVisible()) await page.getByLabel("API version").selectOption(await seed.getAttribute("value"));
 }
 test("login and every workspace module renders", async ({ page }) => {
   await login(page);
@@ -134,6 +135,7 @@ test("generate tests, inspect history, configure connector and fallback assistan
     .locator("nav")
     .getByRole("button", { name: "AI Copilot", exact: true })
     .click();
+  await page.getByRole("tab", { name: "Configure & test", exact: true }).click();
   await page.getByRole("button", { name: "Ask assistant" }).click();
   await expect(page.locator(".chat-history")).toContainText(
     "Rule-based guidance",

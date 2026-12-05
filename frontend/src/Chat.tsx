@@ -3,6 +3,7 @@ import {
   AlertTriangle, Brain, Check, CheckCircle2, Copy, Download,
   ExternalLink, ListChecks, Loader2, Maximize2, MessageSquare,
   MessageSquarePlus, Pencil, Paperclip, Search, Send, Sparkles, Square,
+  Pin, PinOff,
   ThumbsDown, ThumbsUp, Trash2, X, XCircle,
 } from "lucide-react";
 import {
@@ -303,6 +304,10 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
   const [streamError, setStreamError] = useState<{ code: string; message: string; action: string; upstreamStatus?: number }>();
   const [renaming, setRenaming] = useState("");
   const [renameText, setRenameText] = useState("");
+  const [conversationSearch, setConversationSearch] = useState("");
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("chat-pinned-conversations") || "[]"); } catch { return []; }
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [connections, setConnections] = useState<Row[]>([]);
@@ -542,6 +547,30 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
     } catch (failure) { setError(String(failure)); }
   }
 
+  const visibleConversations = conversations
+    .filter(item => (item.title || "New chat").toLowerCase().includes(conversationSearch.trim().toLowerCase()))
+    .sort((left, right) => Number(pinnedIds.includes(right.id)) - Number(pinnedIds.includes(left.id)));
+  function togglePin(id: string) {
+    setPinnedIds(current => {
+      const next = current.includes(id) ? current.filter(item => item !== id) : [id, ...current];
+      localStorage.setItem("chat-pinned-conversations", JSON.stringify(next));
+      return next;
+    });
+  }
+  async function copyMessage(content: string) {
+    try { await navigator.clipboard.writeText(content); } catch { setError("Copy is unavailable in this browser context."); }
+  }
+  function exportConversation() {
+    if (!conversation) return;
+    const transcript = messages.map(message => "[" + message.role + "] " + message.content).join("\n\n");
+    const blob = new Blob([transcript], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = (conversation.title || "developer-platform-chat") + ".md";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
   const jiraConnections = connections.filter(item => item.provider === "jira");
   const githubConnections = connections.filter(item => item.provider === "github");
   const grouped = providers.reduce<Record<string, ChatProvider[]>>((all, item) => {
@@ -584,7 +613,8 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
                 {item.title || "New chat"}
               </button>
             )}
-            <button aria-label="Rename" title="Rename conversation" onClick={() => { setRenaming(item.id); setRenameText(item.title || ""); }}><Pencil size={13} /></button>
+            <button aria-label="Pin" title="Pin conversation" onClick={() => void togglePin(item)}>{item.pinned ? <PinOff size={13} /> : <Pin size={13} />}</button>
+          <button aria-label="Rename" title="Rename conversation" onClick={() => { setRenaming(item.id); setRenameText(item.title || ""); }}><Pencil size={13} /></button>
             <button aria-label="Delete" title="Delete conversation" onClick={() => void remove(item.id)}><Trash2 size={13} /></button>
           </div>
         ))}
@@ -638,6 +668,7 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
               ))}
             </select>
           </Field>
+          {conversation && <button type="button" aria-label="Export conversation" title="Export conversation" onClick={exportConversation}><Download size={15} /></button>}
           {models.length > 0 && (
             <Field label="Model">
               <select value={model} onChange={e => setModel(e.target.value)} aria-label="Model">
@@ -661,25 +692,20 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
           {switching && <Badge tone="amber">Switching provider — history transfer needs confirmation</Badge>}
         </div>
 
-        <div className="toolbar chat-thread-tools">
-          <small className="muted">{conversation?.title || "AI Copilot"}{selected ? " · " + selected.name : ""}</small>
-          <button aria-label="Export conversation" title="Export conversation as Markdown"
-            disabled={!messages.length} onClick={exportConversation}>
-            <Download size={15} /> Export
-          </button>
-        </div>
-
-        <div className="chat-thread" aria-label="Conversation" aria-live="polite" ref={threadRef}>
-          {loadingMessages && <>
-            <div className="chat-message assistant"><Skeleton style={{ height: 56, width: "70%" }} /></div>
-            <div className="chat-message user"><Skeleton style={{ height: 44, width: "55%" }} /></div>
-          </>}
-          {!loadingMessages && messages.map(message => {
+        <div className="chat-thread" aria-live="polite" ref={threadRef} aria-label="Conversation">
+          {!messages.length && !streaming && (
+            <div className="empty chat-empty-state">
+              <MessageSquarePlus size={22} />
+              <p>Start a focused engineering conversation. Attach an API, test run, Jira issue, GitHub file or captured request before sending.</p>
+            </div>
+          )}
+          {messages.map(message => {
             const meta = metaOf(message);
             const isBrain = meta.source === "brain" || !!meta.brain;
             return (
               <div key={message.id} className={"chat-message " + message.role}>
                 <div className="chat-bubble">
+                  {message.role === "assistant" && <button type="button" className="chat-copy" aria-label="Copy response" title="Copy response" onClick={() => void copyMessage(message.content)}><Copy size={13} /></button>}
                   {message.role === "assistant" ? <ChatMarkdown text={message.content} /> : message.content}
                   {meta.task && <div className="chat-task-card">
                     {taskToneIcon(meta.task.status)}

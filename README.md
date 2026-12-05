@@ -1,4 +1,4 @@
-# API Intelligence Platform
+# Developer Platform
 
 An engineering workspace for API contracts, requests, reusable tests, delivery planning and AI integrations. A Java 17 / Spring Boot 3 monolith serves a React + TypeScript + Tailwind UI from one executable jar. Flyway manages an embedded SQLite database by default.
 
@@ -175,11 +175,16 @@ The Postman-style workbench now includes request tabs, nested collections, param
 | Governance | Configurable lint rules, contract scores, actionable findings and persisted score trends |
 | Architecture | Live Mermaid preview, API-derived diagrams, saved sources, Mermaid and draw.io import/export with basic flowchart shapes and preserved source |
 | AI Copilot | OpenAI-compatible, Azure, Ollama and Anthropic adapters; assistants; explicit rule-based fallback; Friday space listing, SSE chat and approved streaming workflow signals |
-| Dev Utilities | JSON/YAML/XML formatting, text/JSON diff, Base64, JWT decode, SHA-256, regex, AES-GCM with PBKDF2, Postman and Mermaid generation from GitHub OpenAPI and Spring MVC files |
+ | Dev Utilities | Searchable local JSON/YAML/XML formatting, text/JSON diff, Base64, JWT decode, SHA-256, regex, AES-GCM with PBKDF2, Postman and Mermaid generation from GitHub OpenAPI and Spring MVC files, plus timestamp, UUID, cron and HTTP-status utilities |
 | Integration Hub | Provider catalog, custom HTTP connectors, encrypted credential rotation, Bearer/Basic/API-key/OAuth2 client-credentials auth, per-connector roles, single-use action approvals |
 | Admin | Workspace role matrix, operational settings and audit trail |
 
 Use **Ctrl+K / Cmd+K** to jump between modules. Theme preference persists locally. API/version selection scopes workspace operations and test generation.
+
+
+## Developer Platform design system
+
+The frontend uses a centralized light/dark design token system, grouped workspace navigation, contextual intelligence panel, command palette, density preferences, lazy-loaded modules and module error boundaries. Design tokens, accessibility expectations, component inventory, page status, verification evidence and remaining limitations are documented in [docs/redesign/DESIGN_SYSTEM.md](docs/redesign/DESIGN_SYSTEM.md) and [docs/redesign/IMPLEMENTATION_REPORT.md](docs/redesign/IMPLEMENTATION_REPORT.md). Before-and-after visual evidence is under `docs/redesign/before` and `docs/redesign/after`.
 
 ## Central integrations and credentials
 

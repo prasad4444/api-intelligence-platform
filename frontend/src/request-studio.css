@@ -1,3 +1,4 @@
+/* Scoped, dense API workbench using the Developer Platform design tokens. */
 /* Request Studio — redesigned to the UI Redesign design system (§1–§8).
    Presentation only. Tokens come from style.css §1; every var below has a
    fallback so this sheet also reads correctly on base main before the
@@ -31,31 +32,16 @@ main.request-studio-page {
 }
 
 .rs-shell {
-  --rs-bg: var(--panel);
-  --rs-sidebar: var(--panel-2, #F1F5F9);
-  --rs-line: var(--border);
-  --rs-text: var(--text);
-  --rs-text-2: var(--text-2, #475569);
-  --rs-muted: var(--muted);
-  --rs-hover: var(--panel-2, #F1F5F9);
-  --rs-selected: var(--selected, #EFF6FF);
-  --rs-input: var(--panel-2, #F1F5F9);
-  --rs-accent: var(--accent);
-  --rs-accent-hover: var(--accent-hover, #1D4ED8);
-  --rs-success: var(--success, #059669);
-  --rs-danger: var(--error, #DC2626);
-  --rs-warning: var(--warning, #D97706);
-  --rs-info: var(--info, #0284C7);
-  --rs-purple: var(--ai, #7C3AED);
-  /* Page-local soft tints — standard tints of the v2 palette hues (§1 has no
-     soft tokens; light tint / dark tint per theme, never silent grey). */
-  --rs-success-soft: #D1FAE5;
-  --rs-danger-soft: #FEE2E2;
-  --rs-warning-soft: #FEF3C7;
-  --rs-info-soft: #E0F2FE;
-  --rs-purple-soft: #EDE9FE;
-  --rs-radius: var(--radius-sm, 6px);
-  --rs-shadow: var(--shadow-md, 0 4px 16px rgba(16, 24, 40, 0.1));
+  --rs-bg: var(--dp-surface);
+  --rs-sidebar: var(--dp-surface-2);
+  --rs-line: var(--dp-border);
+  --rs-text: var(--dp-text);
+  --rs-text-2: var(--dp-muted);
+  --rs-muted: var(--dp-muted);
+  --rs-hover: color-mix(in srgb, var(--dp-primary) 7%, var(--dp-surface));
+  --rs-orange: var(--dp-primary);
+  --rs-input: var(--dp-surface-2);
+  --rs-blue: var(--dp-primary);
   background: var(--rs-bg);
   color: var(--rs-text);
   font-size: 13px;
@@ -69,6 +55,15 @@ main.request-studio-page {
   to { opacity: 1; }
 }
 .dark .rs-shell {
+  --rs-bg: var(--dp-surface);
+  --rs-sidebar: var(--dp-surface-2);
+  --rs-line: var(--dp-border);
+  --rs-text: var(--dp-text);
+  --rs-muted: var(--dp-muted);
+  --rs-hover: color-mix(in srgb, var(--dp-primary) 12%, var(--dp-surface));
+  --rs-orange: var(--dp-primary);
+  --rs-input: var(--dp-surface-2);
+  --rs-blue: var(--dp-primary);
   --rs-success-soft: #052E22;
   --rs-danger-soft: #450A0A;
   --rs-warning-soft: #451A03;
@@ -130,8 +125,8 @@ main.request-studio-page {
 .rs-shell input:focus-visible,
 .rs-shell select:focus-visible,
 .rs-shell textarea:focus-visible {
-  outline: 3px solid var(--rs-accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--dp-focus);
+  outline-offset: -2px;
 }
 .rs-shell kbd {
   font-size: 11px;
@@ -196,10 +191,10 @@ main.request-studio-page {
 }
 .rs-workspace-icon {
   display: flex;
-  background: var(--selected, #EFF6FF);
-  color: var(--rs-accent);
-  padding: 6px;
-  border-radius: var(--radius-sm, 6px);
+  background: var(--dp-info-soft);
+  color: var(--dp-info);
+  padding: 5px;
+  border-radius: 5px;
 }
 .rs-local-tag {
   font-size: 10px;

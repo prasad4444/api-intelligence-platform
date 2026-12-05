@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo, Fragment, type ComponentType, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useState, useCallback, useRef, useMemo, Fragment, type ComponentType, type ReactNode } from "react";
 import {
   Activity,
   LayoutDashboard,
@@ -25,10 +25,14 @@ import {
   Stethoscope,
   Bell,
   BookOpen,
-  Star,
-  Clock,
   ChevronDown,
   ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Star,
+  Clock,
   PanelLeft,
   X,
   AlertTriangle,
@@ -40,13 +44,86 @@ import {
 import { request, post, save, resetCsrf, type Row } from "./api";
 import { api as monitoringApi } from "./monitoring-api";
 import { listOperations } from "./endpoint-model";
+import { Badge, Panel, Editor, Records, Field } from "./components";
+const Workspace = lazy(() => import("./pages").then(module => ({ default: module.Workspace })));
+const Client = lazy(() => import("./pages").then(module => ({ default: module.Client })));
+const TestLibrary = lazy(() => import("./pages").then(module => ({ default: module.TestLibrary })));
+const Capacity = lazy(() => import("./pages").then(module => ({ default: module.Capacity })));
+const Jira = lazy(() => import("./pages").then(module => ({ default: module.Jira })));
+const Architecture = lazy(() => import("./pages").then(module => ({ default: module.Architecture })));
+const Copilot = lazy(() => import("./pages").then(module => ({ default: module.Copilot })));
+const Utilities = lazy(() => import("./pages").then(module => ({ default: module.Utilities })));
+const Integrations = lazy(() => import("./pages").then(module => ({ default: module.Integrations })));
+const GitHubPage = lazy(() => import("./pages").then(module => ({ default: module.GitHubPage })));
+const Admin = lazy(() => import("./pages").then(module => ({ default: module.Admin })));
+const ConnectionStudio = lazy(() => import("./ConnectionStudio").then(module => ({ default: module.ConnectionStudio })));
+const KnowledgeTab = lazy(() => import("./Monitoring").then(module => ({ default: module.KnowledgeTab })));
+const Monitoring = lazy(() => import("./Monitoring").then(module => ({ default: module.Monitoring })));
+class ModuleErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error?: Error }> {
+  state: { error?: Error } = {};
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidUpdate(previous: { resetKey: string }) {
+    if (previous.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: undefined });
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="module-error" role="alert">
+        <ShieldCheck size={24} />
+        <h2>This module could not be displayed.</h2>
+        <p>The rest of Developer Platform is still available. Try reloading the module or navigating to another workspace area.</p>
+        <details><summary>Technical details</summary><pre>{String(this.state.error.message || this.state.error)}</pre></details>
+        <button type="button" className="primary" onClick={() => this.setState({ error: undefined })}>Retry module</button>
+      </div>
+    );
+  }
+}
+const navigationGroups = [
+  {
+    label: "Workspace",
+    items: [["Dashboard", LayoutDashboard]],
+  },
+  {
+    label: "API Engineering",
+    items: [
+      ["API Workspace", Braces],
+      ["Request Studio", Send],
+      ["Test Library", FlaskConical],
+      ["Governance", ShieldCheck],
+    ],
+  },
+  {
+    label: "Engineering Operations",
+    items: [
+      ["GitHub", Github],
+      ["Jira", Columns3],
+      ["Monitoring", Gauge],
+      ["Team Capacity", Users],
+    ],
+  },
+  {
+    label: "AI Intelligence",
+    items: [["AI Copilot", Sparkles]],
+  },
+  {
+    label: "Architecture and Utilities",
+    items: [
+      ["Architecture", Network],
+      ["Dev Utilities", Wrench],
+      ["Connection Studio", MonitorSmartphone],
+      ["Integration Hub", PlugZap],
+    ],
+  },
+  {
+    label: "Administration",
+    items: [["Admin", Settings]],
+  },
+] as const;
+const nav = navigationGroups.flatMap((group) =>
+  group.items.map(([label, Icon]) => ({ label, Icon, group: group.label })),
+);
 import { supportsChat } from "./AiDraftReview";
 import {
-  Badge,
-  Panel,
-  Editor,
-  Records,
-  Field,
   Skeleton,
   PageHeader,
   Stat,
@@ -62,24 +139,10 @@ import {
   type AIProviderStatus,
   type NotificationItem,
   type ToastItem,
-} from "./components";
-import {
-  Workspace,
-  Client,
-  TestLibrary,
-  Capacity,
-  Jira,
-  Architecture,
-  Copilot,
-  Utilities,
-  Integrations,
-  GitHubPage,
-  Admin,
-} from "./pages";
-import { ConnectionStudio } from "./ConnectionStudio";
+}  from "./components"
+;
 import { ConnectionHealth } from "./ConnectionHealth";
 import { NetworkDiagnostics } from "./NetworkDiagnostics";
-import { KnowledgeTab, Monitoring } from "./Monitoring";
 import { ChatPanel } from "./Chat";
 
 /* ------------------------------------------------------------------ */
@@ -283,6 +346,17 @@ const AI_SUGGESTIONS: Record<string, string[]> = {
   "Connection Studio": ["Explain why the connection failed", "Guide me through authentication", "Diagnose browser startup", "Help configure this connector"],
 };
 
+function readList(key: string): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(value) ? value.filter(item => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function writeList(key: string, value: string[]) {
+  localStorage.setItem(key, JSON.stringify(value.slice(0, 12)));
+}
 export default function App() {
   const [user, setUser] = useState<Row | null>(null),
     [checking, setChecking] = useState(true),
@@ -304,9 +378,21 @@ export default function App() {
     [busy, setBusy] = useState(false),
     [editor, setEditor] = useState<{ kind: string; row: Row } | null>(null),
     [palette, setPalette] = useState(false),
-    [paletteIndex, setPaletteIndex] = useState(0),
-    [notificationsOpen, setNotificationsOpen] = useState(false),
+    [knowledgeOpen, setKnowledgeOpen] = useState(false),
+    [unread, setUnread] = useState(0),
     [notifications, setNotifications] = useState<Row[]>([]),
+    [notificationsOpen, setNotificationsOpen] = useState(false),
+    [sidebarCollapsed, setSidebarCollapsed] = useState(localStorage.getItem("sidebar-collapsed") === "true"),
+    [navQuery, setNavQuery] = useState(""),
+    [favoritePages, setFavoritePages] = useState<string[]>(() => readList("favorite-pages")),
+    [recentPages, setRecentPages] = useState<string[]>(() => readList("recent-pages")),
+    [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+      try { return JSON.parse(localStorage.getItem("navigation-groups") || "{}"); } catch { return {}; }
+    }),
+    [intelligenceOpen, setIntelligenceOpen] = useState(localStorage.getItem("intelligence-panel") === "open"),
+    [environmentId, setEnvironmentId] = useState(localStorage.getItem("studio-environment-id") || ""),
+    [commandIndex, setCommandIndex] = useState(0);
+    const [paletteIndex, setPaletteIndex] = useState(0),
     [toasts, setToasts] = useState<ToastItem[]>([]),
     [aiMode, setAiMode] = useState<AIAssistantMode>(() => loadJSON<AIAssistantMode>("aip.ai-dock.mode", "closed")),
     [aiSide, setAiSide] = useState<"right" | "left">(() => loadJSON<"right" | "left">("aip.ai-dock.side", "right")),
@@ -337,7 +423,8 @@ export default function App() {
     });
   }, []);
 
-  const toggleFavorite = useCallback((key: string) => {
+const toggleFavorite  
+  = useCallback((key: string) => {
     setFavorites((prev) => {
       const next = prev.includes(key) ? prev.filter((p) => p !== key) : [...prev, key];
       saveJSON("aip.favorites", next);
@@ -390,6 +477,31 @@ export default function App() {
    * ⌘/Ctrl+Enter refresh current page, Esc closes topmost layer,
    * g + letter quick-nav, ? shortcuts dialog. ⌘/Ctrl+S is handled by
    * the Editor when one is open (save the artifact being edited). */
+  useEffect(() => {
+    document.body.dataset.density = density;
+    localStorage.setItem("workspace-density", density);
+  }, [density]);
+  useEffect(() => {
+    localStorage.setItem("sidebar-collapsed", String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
+  useEffect(() => {
+    localStorage.setItem("intelligence-panel", intelligenceOpen ? "open" : "closed");
+  }, [intelligenceOpen]);
+  useEffect(() => {
+    localStorage.setItem("navigation-groups", JSON.stringify(openGroups));
+  }, [openGroups]);
+  useEffect(() => {
+    if (!user) return;
+    setRecentPages(current => {
+      const next = [page, ...current.filter(item => item !== page)].slice(0, 5);
+      writeList("recent-pages", next);
+      return next;
+    });
+  }, [page, user]);
+  useEffect(() => {
+    if (environmentId) localStorage.setItem("studio-environment-id", environmentId);
+    else localStorage.removeItem("studio-environment-id");
+  }, [environmentId]);
   useEffect(() => {
     const isTyping = () => {
       const el = document.activeElement as HTMLElement | null;
@@ -487,7 +599,10 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     const poll = () => request("/notifications")
-      .then((rows: Row[]) => setNotifications(rows))
+      .then((rows: Row[]) => {
+        setNotifications(rows);
+        setUnread(rows.filter(r => !r.readAt && !r.read_at).length);
+      })
       .catch(() => {});
     poll();
     const timer = setInterval(poll, 30000);
@@ -583,7 +698,6 @@ export default function App() {
   };
 
   /* Notifications (§17 inbox). */
-  const unread = notifications.filter((r) => !r.readAt && !r.read_at).length;
   const notificationItems: NotificationItem[] = notifications.map((r, i) => ({
     id: String(r.id || i),
     title: String(r.title || r.message || "Notification"),
@@ -671,6 +785,7 @@ export default function App() {
     ? allCommands.filter((c) => (c.label + " " + c.hint + " " + c.section).toLowerCase().includes(find))
     : allCommands
   ).slice(0, 24);
+  const commandSections = visibleCommands.reduce<Record<string, Command[]>>((sections, command) => { (sections[command.section] ??= []).push(command); return sections; }, {});
   const openCommand = (go: () => void) => { go(); setPalette(false); setQuery(""); setPaletteIndex(0); };
 
   const studio = STUDIO_OF[page] || "Workspace";
@@ -870,7 +985,7 @@ export default function App() {
           </select>
         </div>
         <div className="sidebar-bottom">
-          <ShieldCheck size={17} />
+          <ShieldCheck size={16} />
           <div>
             Credentials stay encrypted<small>AES-256-GCM vault</small>
           </div>
@@ -907,6 +1022,78 @@ export default function App() {
                 </option>
               ))}
             </select>
+            <select
+              aria-label="Environment"
+              value={environmentId}
+              onChange={(event) => setEnvironmentId(event.target.value)}
+            >
+              <option value="">Session environment</option>
+              {environmentProfiles.map(profile => (
+                <option key={profile.id} value={profile.id}>{profile.name}</option>
+              ))}
+            </select>
+            <button type="button" className="search-button global-search" onClick={() => {setPalette(true);setCommandIndex(0);}}>
+              <Search size={15} /> Search or command <kbd>⌘ K</kbd>
+            </button>
+            <button type="button" className="search-button" aria-label="Search knowledge"
+              onClick={() => setKnowledgeOpen(true)}>
+              <BookOpen size={15} /> Knowledge
+            </button>
+            <button type="button" className="search-button" aria-label="Integration health"
+              title={`${enabledIntegrations} of ${integrationRows.length} integrations enabled`}
+              onClick={() => setPage("Integration Hub")}>
+              <Gauge size={15} /> <span>{enabledIntegrations}/{integrationRows.length}</span>
+            </button>
+            <button type="button" className="search-button" aria-label="Notifications" aria-expanded={notificationsOpen}
+              onClick={() => setNotificationsOpen(open => !open)}>
+              <Bell size={15} /> {unread > 0 && <span className="unread-count">{unread}</span>}
+            </button>
+            {notificationsOpen && (
+              <div className="notification-popover" role="dialog" aria-label="Notifications">
+                <div className="notification-popover-header">
+                  <div><b>Notifications</b><small>{unread} unread</small></div>
+                  <button type="button" onClick={() => {setNotificationsOpen(false);setPage("Monitoring");}}>Open inbox</button>
+                </div>
+                {notifications.length ? (
+                  <div className="notification-list">
+                    {notifications.slice(0, 8).map((notification, index) => {
+                      const read = notification.readAt || notification.read_at;
+                      return <div className={"notification-item" + (!read ? " unread" : "")} key={notification.id || index}>
+                        <div>
+                          <b>{notification.title || "Workspace notification"}</b>
+                          <p>{notification.body || "Open Monitoring for delivery details."}</p>
+                          <small>{notification.created_at || notification.createdAt || ""}</small>
+                        </div>
+                        {!read && <button type="button" onClick={() => {
+                          void post("/notifications/" + notification.id + "/read", {}).then(() => {
+                            setNotifications(current => current.map(item => item.id === notification.id ? {...item, read_at: new Date().toISOString()} : item));
+                            setUnread(count => Math.max(0, count - 1));
+                          });
+                        }}>Mark read</button>}
+                      </div>;
+                    })}
+                  </div>
+                ) : <div className="empty compact-empty"><Bell size={20} /><p>No notifications yet. Scheduled reports and alert episodes will appear here.</p></div>}
+              </div>
+            )}
+            <select className="theme-select" aria-label="Theme" value={theme} onChange={event => setTheme(event.target.value)}>
+              <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+            </select>
+            <select className="density-select" aria-label="Workspace density" value={density} onChange={event => setDensity(event.target.value)}>
+              <option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option>
+            </select>
+            <button
+              type="button"
+              className="search-button"
+              aria-label={intelligenceOpen ? "Hide intelligence panel" : "Show intelligence panel"}
+              title={intelligenceOpen ? "Hide intelligence panel" : "Show intelligence panel"}
+              onClick={() => setIntelligenceOpen(!intelligenceOpen)}
+            >
+              {intelligenceOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+            </button>
+            <span className="avatar small" title={user.name}>
+              {user.name.slice(0, 2).toUpperCase()}
+            </span>
             <div className="toolbar-context">
               <label htmlFor="ctx-project">Project</label>
               <select
@@ -939,13 +1126,6 @@ export default function App() {
               onClick={() => goTo("Knowledge")}>
               <BookOpen size={15} /> Knowledge
             </button>
-            <button className="search-button" aria-label="Notifications"
-              onClick={() => setNotificationsOpen((o) => !o)}>
-              <Bell size={15} /> {unread > 0 && <span className="unread-count">{unread}</span>}
-            </button>
-            <select className="theme-select" aria-label="Theme" value={theme} onChange={(event) => setTheme(event.target.value as ThemePref)}>
-              <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
-            </select>
             <span className="toolbar-user">
               <span className="avatar small">
                 {user.name.slice(0, 2).toUpperCase()}
@@ -953,6 +1133,7 @@ export default function App() {
               <span className="toolbar-user-name">{user.name}</span>
             </span>
             <button
+              type="button"
               aria-label="Log out"
               onClick={logout}
             >
@@ -960,7 +1141,8 @@ export default function App() {
             </button>
           </div>
         </header>
-        <main className={page === "Request Studio" ? "request-studio-page" : undefined}>
+        <div className="workspace-body">
+          <main className={page === "Request Studio" ? "request-studio-page" : undefined}>
           <PageHeader
             eyebrow={studio}
             title={page}
@@ -973,55 +1155,117 @@ export default function App() {
               </button>
             }
           />
-          {notice && (
-            <div
-              className={
-                "notice " + (notice.startsWith("Error") ? "error" : "")
-              }
-              role="status"
-            >
-              {notice}
-              <button onClick={() => setNotice("")}>Dismiss</button>
-            </div>
+            {notice && (
+              <div
+                className={
+                  "notice " + (notice.startsWith("Error") ? "error" : "")
+                }
+                role="status"
+              >
+                {notice}
+                <button type="button" onClick={() => setNotice("")}>Dismiss</button>
+              </div>
+            )}
+            <ModuleErrorBoundary resetKey={page}>
+            <Suspense fallback={<div className="route-loading" role="status"><span className="skeleton" /><span>Loading workspace module…</span></div>}>
+            {page === "Dashboard" ? (
+              <Dashboard {...props} />
+            ) : page === "API Workspace" ? (
+              <Workspace {...props} />
+            ) : page === "Request Studio" ? (
+              <Client {...props} />
+            ) : page === "Test Library" ? (
+              <TestLibrary {...props} />
+            ) : page === "Team Capacity" ? (
+              <Capacity {...props} />
+            ) : page === "Jira" ? (
+              <Jira {...props} />
+            ) : page === "Governance" ? (
+              <Governance {...props} />
+            ) : page === "Architecture" ? (
+              <Architecture {...props} />
+            ) : page === "AI Copilot" ? (
+              <Copilot {...props} />
+            ) : page === "Dev Utilities" ? (
+              <Utilities />
+            ) : page === "Integration Hub" ? (
+              <Integrations {...props} />
+            ) : page === "GitHub" ? (
+              <GitHubPage {...props} />
+            ) : page === "Connection Studio" ? (
+              <ConnectionStudio {...props} />
+            ) : page === "Monitoring" ? (
+              <Monitoring {...props} />
+                ) : page === "Connection Health" ? (
+                <ConnectionHealth {...props} />
+                ) : page === "Network Diagnostics" ? (
+                <NetworkDiagnostics {...props} />
+                ) : page === "Knowledge" ? (
+                <KnowledgeTab onOpenConversation={() => goTo("AI Copilot")} />
+            ) : (
+              <Admin {...props} />
+            )}
+            </Suspense>
+            </ModuleErrorBoundary>
+            <footer className="page-footer">
+              <span>
+                <span className="status-dot" /> Workspace connected
+              </span>
+              <span>Developer Platform · v1.0</span>
+            </footer>
+          </main>
+          {intelligenceOpen && (
+            <aside className="intelligence-panel" aria-label="Contextual intelligence panel">
+              <div className="intelligence-header">
+                <div>
+                  <small className="eyebrow">CONTEXT</small>
+                  <h2>Intelligence</h2>
+                </div>
+                <button type="button" aria-label="Close intelligence panel" onClick={() => setIntelligenceOpen(false)}>
+                  <PanelRightClose size={15} />
+                </button>
+              </div>
+              <section className="intelligence-section">
+                <h3>Next actions</h3>
+                <button type="button" onClick={() => setPage("AI Copilot")}>
+                  <Sparkles size={15} /> Ask AI about {page}
+                </button>
+                <button type="button" onClick={() => setKnowledgeOpen(true)}>
+                  <BookOpen size={15} /> Search related knowledge
+                </button>
+              </section>
+              <section className="intelligence-section">
+                <h3>Requires attention</h3>
+                {reviewItems.slice(0, 2).map(record => (
+                  <button type="button" key={"review-" + record.id} onClick={() => {setSpecId(record.id);setPage("API Workspace");}}>
+                    <Badge tone="purple">Review</Badge> {record.name}
+                  </button>
+                ))}
+                {failedRuns.slice(0, 2).map(record => (
+                  <button type="button" key={"failed-" + record.id} onClick={() => setPage("Test Library")}>
+                    <Badge tone="red">Failed run</Badge> {record.caseId || record.id}
+                  </button>
+                ))}
+                {!reviewItems.length && !failedRuns.length && <p className="muted">No failing runs or pending contract reviews in the loaded workspace data.</p>}
+              </section>
+              <section className="intelligence-section">
+                <h3>Related APIs</h3>
+                {(data.specs || []).slice(0, 4).map(record => (
+                  <button type="button" key={record.id} onClick={() => {setSpecId(record.id);setPage("API Workspace");}}>
+                    <Braces size={14} /> {record.name} <small>{record.version}</small>
+                  </button>
+                ))}
+                {!(data.specs || []).length && <p className="muted">No API contracts are available yet.</p>}
+              </section>
+              <section className="intelligence-section">
+                <h3>Workspace signals</h3>
+                <div className="signal-row"><span>Integrations</span><b>{enabledIntegrations}/{integrationRows.length} enabled</b></div>
+                <div className="signal-row"><span>Test executions</span><b>{(data.runs || []).length} recorded</b></div>
+                <div className="signal-row"><span>Work items</span><b>{(data.stories || []).length} tracked</b></div>
+              </section>
+            </aside>
           )}
-          {page === "Dashboard" ? (
-            <Dashboard {...props} />
-          ) : page === "API Workspace" ? (
-            <Workspace {...props} />
-          ) : page === "Request Studio" ? (
-            <Client {...props} />
-          ) : page === "Test Library" ? (
-            <TestLibrary {...props} />
-          ) : page === "Team Capacity" ? (
-            <Capacity {...props} />
-          ) : page === "Jira" ? (
-            <Jira {...props} />
-          ) : page === "Governance" ? (
-            <Governance {...props} />
-          ) : page === "Architecture" ? (
-            <Architecture {...props} />
-          ) : page === "AI Copilot" ? (
-            <Copilot {...props} />
-          ) : page === "Dev Utilities" ? (
-            <Utilities {...props} />
-          ) : page === "Integration Hub" ? (
-            <Integrations {...props} />
-          ) : page === "GitHub" ? (
-            <GitHubPage {...props} />
-          ) : page === "Connection Studio" ? (
-            <ConnectionStudio {...props} />
-          ) : page === "Connection Health" ? (
-            <ConnectionHealth {...props} />
-          ) : page === "Network Diagnostics" ? (
-            <NetworkDiagnostics {...props} />
-          ) : page === "Monitoring" ? (
-            <Monitoring {...props} />
-          ) : page === "Knowledge" ? (
-            <KnowledgeTab onOpenConversation={() => goTo("AI Copilot")} />
-          ) : (
-            <Admin {...props} />
-          )}
-        </main>
+        </div>
       </div>
       <StatusBar
         connected={!!user}
@@ -1082,6 +1326,16 @@ export default function App() {
           }}
         />
       )}
+      {knowledgeOpen && (
+        <div className="modal-backdrop" onClick={() => setKnowledgeOpen(false)}>
+          <div className="command-palette knowledge-modal" role="dialog" aria-label="Knowledge search"
+            onClick={e => e.stopPropagation()}>
+            <Suspense fallback={<div className="route-loading" role="status">Loading knowledge…</div>}>
+              <KnowledgeTab onOpenConversation={() => { setKnowledgeOpen(false); setPage("AI Copilot"); }} />
+            </Suspense>
+                  </div>
+                  </div>
+                )}
       {showShortcuts && (
         <div className="modal-backdrop" onClick={() => setShowShortcuts(false)}>
           <div className="modal" role="dialog" aria-label="Keyboard shortcuts"
@@ -1131,41 +1385,53 @@ export default function App() {
                 autoFocus
                 placeholder="Find a page, operation, test, or action…"
                 aria-label="Find a workspace item"
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowDown") { event.preventDefault(); setPaletteIndex((i) => Math.min(visibleCommands.length - 1, i + 1)); }
-                  if (event.key === "ArrowUp") { event.preventDefault(); setPaletteIndex((i) => Math.max(0, i - 1)); }
-                  if (event.key === "Enter" && visibleCommands[paletteIndex]) openCommand(visibleCommands[paletteIndex].go);
+                onKeyDown={event => {
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setCommandIndex(index => Math.min(index + 1, Math.max(visibleCommands.length - 1, 0)));
+                  }
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setCommandIndex(index => Math.max(index - 1, 0));
+                  }
+                  if (event.key === "Enter") {
+                    const selected = visibleCommands[Math.min(commandIndex, visibleCommands.length - 1)] || visibleCommands[0];
+                    if (selected) openCommand(selected.go);
+                  }
                 }}
                 value={query}
-                onChange={(e) => { setQuery(e.target.value); setPaletteIndex(0); }}
+                onChange={(e) => {setQuery(e.target.value);setCommandIndex(0);}}
               />
               <kbd>ESC</kbd>
             </div>
-            <div className="command-results">
-              {(() => {
-                let lastSection = "";
-                return visibleCommands.map((command, i) => {
-                  const sectionHead = command.section !== lastSection
-                    ? <div className="command-section-label" key={"sec-" + command.section}>{command.section}</div>
-                    : null;
-                  lastSection = command.section;
-                  const Icon = command.Icon;
-                  return (
-                    <Fragment key={command.key}>
-                      {sectionHead}
+            <div className="command-results" role="listbox" aria-label="Command results">
+              {Object.entries(commandSections).map(([section, sectionCommands]) => (
+                <div className="command-section" key={section}>
+                  <div className="command-section-label">{section}</div>
+                  {sectionCommands.map(({key, label, Icon, go}) => {
+                    const index = visibleCommands.findIndex(command => command.key === key);
+                    return (
                       <button
-                        className={i === paletteIndex ? "active" : ""}
-                        onClick={() => openCommand(command.go)}
-                        onMouseEnter={() => setPaletteIndex(i)}
+                        type="button"
+                        role="option"
+                        aria-selected={index === commandIndex}
+                        className={index === commandIndex ? "active" : ""}
+                        key={key}
+                        onMouseEnter={() => setCommandIndex(index)}
+                        onClick={() => openCommand(go)}
                       >
-                        <Icon size={18} />{command.label}
-                        <span className="command-hint">{command.hint && <span>{command.hint}</span>}<ArrowUpRight size={16} /></span>
+                        <Icon size={17} /><span>{label}</span><ArrowUpRight size={15} />
                       </button>
-                    </Fragment>
-                  );
-                });
-              })()}
-              {!visibleCommands.length && <p className="muted">No matching workspace items.</p>}
+                    );
+                  })}
+                </div>
+              ))}
+              {!visibleCommands.length && (
+                <div className="empty command-empty">
+                  <Search size={22} />
+                  <p>No matching workspace items. Try an API, test, integration or module name.</p>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1203,7 +1469,7 @@ function Login({ onLogin }: { onLogin: (u: Row) => void }) {
   return (
     <div className="login">
       <div className="login-brand">
-        <Activity size={30} /> API Intelligence
+        <Activity size={34} /> Developer Platform
       </div>
       {view === "login" && (
         <form
@@ -1451,364 +1717,239 @@ const HOME_WIDGET_TITLES: Record<string, string> = {
   actions: "Recommended next actions",
   portfolio: "API portfolio",
 };
-function Dashboard({ data, setPage, selectSpec, user, context, favorites = [], recents = [], hiddenWidgets = [], onHideWidget, onShowWidget }: PageProps) {
+function Dashboard({ data, setPage, selectSpec, user, context, favorites = [], recents = [], hiddenWidgets = [], onHideWidget, onShowWidget, roles }: PageProps) {
   const [customize, setCustomize] = useState(false);
   const specs = data.specs || [],
     tests = data.tests || [],
     runs = data.runs || [],
     stories = data.stories || [],
-    connections = data.connections || [],
-    events = data.events || [],
-    aiDrafts = data["ai-drafts"] || [],
-    reportDefs = data["report-definitions"] || [],
-    investigations = data["investigations"] || [],
-    alertRules = data["alert-rules"] || [];
-  const project = context?.project || "";
-  const application = context?.application || "";
-  const visibleStories = stories.filter((s) => !project || String(s.key || "").startsWith(project + "-"));
-  const visibleSpecs = specs.filter((s) => !application || String(s.name || "") === application);
-  const openStories = visibleStories.filter((s) => s.status !== "Done");
-  const done = visibleStories.filter((s) => s.status === "Done").length;
-  const failedRuns = runs.filter((r) => r.status === "FAIL");
+            integrations = data.integrations || [],
+    personalConnections = data.connections || [],
+    events = data.events || [];
+  const done = stories.filter((s) => s.status === "Done").length;
   const pass = runs.filter((r) => r.status === "PASS").length;
-  const pendingEvents = events.filter((e) => e.status === "PENDING");
-  const inReview = visibleSpecs.filter((r) => r.status === "IN_REVIEW");
-  const connHealthy = connections.filter((c) => c.state === "CONNECTED").length;
-  const connAttention = connections.filter((c) => ["ERROR", "RECONNECT_REQUIRED", "EXPIRED"].includes(String(c.state)));
-  const openInvestigations = investigations.filter((i) => !["RESOLVED", "CLOSED", "Done"].includes(String(i.status || "")));
-  const enabledAlerts = alertRules.filter((a) => a.enabled !== false).length;
-
-  const widget = (id: string, title: string, action: ReactNode, children: ReactNode) => {
-    if (hiddenWidgets.includes(id)) return null;
-    return (
-      <Panel
-        title={title}
-        action={
-          <>
-            {action}
-            {customize && (
-              <button type="button" className="icon-button" aria-label={"Hide widget " + title} title={"Hide widget " + title} onClick={() => onHideWidget?.(id)}>
-                <X size={14} />
-              </button>
-            )}
-          </>
-        }
-      >
-        {children}
+  const passRate = runs.length ? Math.round((pass / runs.length) * 100) + "%" : "—";
+  const enabled = integrations.filter((c) => c.enabled).length;
+  const reviewSpecs = specs.filter((record) => record.status === "IN_REVIEW");
+  const failedRuns = runs.filter((record) => record.status === "FAIL");
+  const reconnectConnections = personalConnections.filter((record) =>
+    ["RECONNECT_REQUIRED", "ERROR", "EXPIRED"].includes(String(record.state || "")),
+  );
+  const roleLabel = (roles || []).includes("ROLE_ADMIN")
+    ? "Administrator"
+    : (roles || []).includes("ROLE_REVIEWER")
+      ? "Reviewer"
+      : (roles || []).includes("ROLE_TESTER")
+        ? "Quality engineer"
+        : "Developer";
+  const defaultWidgets = ["attention", "metrics", "delivery", "portfolio", "integrations", "activity"];
+  const widgetNames: Record<string, string> = {
+    attention: "Needs attention",
+    metrics: "Engineering metrics",
+    actions: "Quick actions",
+    delivery: "Delivery pulse",
+    portfolio: "API portfolio",
+    integrations: "Integration health",
+    activity: "Recent activity",
+  };
+  const [widgetOrder, setWidgetOrder] = useState(() => {
+    const saved = readList("dashboard-widget-order").filter(id => defaultWidgets.includes(id));
+    return [...saved, ...defaultWidgets.filter(id => !saved.includes(id))];
+  });
+  const [hiddenWidgets, setHiddenWidgets] = useState(() => readList("dashboard-hidden-widgets"));
+  const persistWidgets = (order: string[], hidden: string[]) => {
+    writeList("dashboard-widget-order", order);
+    writeList("dashboard-hidden-widgets", hidden);
+  };
+  const moveWidget = (id: string, direction: -1 | 1) => {
+    setWidgetOrder(current => {
+      const index = current.indexOf(id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      persistWidgets(next, hiddenWidgets);
+      return next;
+    });
+  };
+  const toggleWidget = (id: string) => {
+    setHiddenWidgets(current => {
+      const next = current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+      persistWidgets(widgetOrder, next);
+      return next;
+    });
+  };
+  const quickActions = [
+    ["Create API", "Import or author a contract", "API Workspace", Braces],
+    ["Send request", "Open the request workbench", "Request Studio", Send],
+    ["Generate tests", "Create cases from the selected API", "Test Library", FlaskConical],
+    ["Analyze logs", "Open observability investigations", "Monitoring", Gauge],
+    ["Ask AI", "Use approved providers with context", "AI Copilot", Sparkles],
+    ["Capture network", "Record authorized browser traffic", "Connection Studio", MonitorSmartphone],
+    ["Compare versions", "Review contract differences", "API Workspace", Columns3],
+    ["Create report", "Schedule operational evidence", "Monitoring", BookOpen],
+  ] as const;
+  const metricCards = [
+    [specs.length, "API contracts", Braces, `${reviewSpecs.length} awaiting review`],
+    [tests.length, "Saved test cases", FlaskConical, `${runs.length} recorded executions`],
+    [passRate, "Test pass rate", ShieldCheck, runs.length ? `${pass}/${runs.length} passing` : "No executions recorded"],
+    [enabled + "/" + integrations.length, "Integrations enabled", PlugZap, `${personalConnections.length} personal connections`],
+  ] as const;
+  const attentionRows = [
+    ...reviewSpecs.map(record => ({
+      id: "review-" + record.id,
+      type: "Contract review",
+      label: record.name || "API contract",
+      detail: "Awaiting review or approval",
+      action: () => { selectSpec?.(record.id); setPage("API Workspace"); },
+      tone: "purple",
+    })),
+    ...failedRuns.map(record => ({
+      id: "failed-" + record.id,
+      type: "Failed test run",
+      label: tests.find(test => test.id === record.caseId)?.title || record.caseId || "API test",
+      detail: record.updatedAt ? "Last execution " + record.updatedAt : "Execution evidence available",
+      action: () => setPage("Test Library"),
+      tone: "red",
+    })),
+    ...reconnectConnections.map(record => ({
+      id: "connection-" + record.id,
+      type: "Connection",
+      label: record.name || record.provider || "Personal connection",
+      detail: "Authentication or renewal required",
+      action: () => setPage("Connection Studio"),
+      tone: "amber",
+    })),
+  ].slice(0, 8);
+  const renderWidget = (id: string) => {
+    if (id === "attention") return (
+      <Panel title="Needs attention" key={id} action={<Badge tone={attentionRows.length ? "amber" : "green"}>{attentionRows.length ? attentionRows.length + " open" : "CLEAR"}</Badge>}>
+        <div className="attention-list">
+          {attentionRows.map(row => (
+            <button type="button" key={row.id} onClick={row.action}>
+              <Badge tone={row.tone}>{row.type}</Badge>
+              <span><b>{row.label}</b><small>{row.detail}</small></span>
+              <ArrowUpRight size={15} />
+            </button>
+          ))}
+          {!attentionRows.length && (
+            <div className="empty">
+              <ShieldCheck size={22} />
+              <p>No pending contract reviews, failed test runs or expired personal connections are currently loaded.</p>
+            </div>
+          )}
+        </div>
       </Panel>
     );
-  };
-  const homeRow = (key: string, badge: React.ReactNode, title: string, source: string, when: string | undefined, go: () => void) => (
-    <button key={key} type="button" className="home-row" onClick={go}>
-      {badge}
-      <span className="home-row-main">
-        <span className="home-row-title">{title}</span>
-        <span className="home-row-meta">
-          <span className="home-source">Source: {source}</span>
-          {when && <time dateTime={when} title={when}>{timeAgo(when)}</time>}
-        </span>
-      </span>
-      <ArrowUpRight size={15} />
-    </button>
-  );
-  const nextActions: { title: string; desc: string; page: string; Icon: IconType }[] = [];
-  if (failedRuns.length) nextActions.push({ title: "Review " + failedRuns.length + " failed run" + (failedRuns.length > 1 ? "s" : ""), desc: "Open the failing test cases and their evidence.", page: "Test Library", Icon: FlaskConical });
-  if (inReview.length) nextActions.push({ title: "Review contract " + String(inReview[0].name || ""), desc: "A contract is waiting for review before publishing.", page: "API Workspace", Icon: Braces });
-  if (connAttention.length) nextActions.push({ title: "Reconnect " + connAttention.length + " connection" + (connAttention.length > 1 ? "s" : ""), desc: "Connections in error or needing reconnect.", page: "Connection Health", Icon: HeartPulse });
-  if (pendingEvents.length) nextActions.push({ title: "Approve " + pendingEvents.length + " pending action" + (pendingEvents.length > 1 ? "s" : ""), desc: "Outbound changes waiting in the approval queue.", page: "Integration Hub", Icon: PlugZap });
-  if (openInvestigations.length) nextActions.push({ title: "Triage " + openInvestigations.length + " open investigation" + (openInvestigations.length > 1 ? "s" : ""), desc: "Incidents and investigations still open.", page: "Monitoring", Icon: Gauge });
-  if (!nextActions.length) {
-    nextActions.push(
-      { title: "Review your API contract", desc: "Lint and approve before publishing.", page: "API Workspace", Icon: Braces },
-      { title: "Build your quality baseline", desc: "Generate, edit and run test cases.", page: "Test Library", Icon: FlaskConical },
-      { title: "Connect your engineering tools", desc: "Add GitHub, Jira, Devin and more.", page: "Integration Hub", Icon: PlugZap },
-      { title: "Check your delivery capacity", desc: "Use leave and regional holiday data.", page: "Team Capacity", Icon: Users },
+    if (id === "metrics") return (
+      <div className="stats-grid" key={id}>
+        {metricCards.map(([value, label, Icon, sub]) => (
+          <Panel key={String(label)}>
+            <div className="stat-icon"><Icon size={18} /></div>
+            <div className="stat-value">{String(value)}</div>
+            <h3>{String(label)}</h3>
+            <small className="muted">{String(sub)}</small>
+          </Panel>
+        ))}
+      </div>
     );
-  }
-  const attentionCount =
-    inReview.length + failedRuns.length + connAttention.length + pendingEvents.length;
+    if (id === "actions") return (
+      <Panel title="Quick actions" key={id}>
+        <div className="quick-actions">
+          {quickActions.map(([title, detail, target, Icon]) => (
+            <button type="button" className="quick-action" key={title} onClick={() => setPage(target)}>
+              <Icon size={17} />
+              <span><b>{title}</b><small>{detail}</small></span>
+            </button>
+          ))}
+        </div>
+      </Panel>
+    );
+    if (id === "delivery") return (
+      <Panel title="Delivery pulse" key={id} action={<Badge tone="blue">{roleLabel}</Badge>}>
+        <div className="progress-heading">
+          <span>Sprint completion</span>
+          <b>{done}/{stories.length} stories</b>
+        </div>
+        <div className="progress"><i style={{ width: `${stories.length ? (done / stories.length) * 100 : 0}%` }} /></div>
+        <div className="delivery-columns">
+          {["To Do", "In Progress", "Done"].map(status => (
+            <div key={status}><span className="muted">{status}</span><strong>{stories.filter(row => row.status === status).length}</strong></div>
+          ))}
+        </div>
+        <Records rows={stories.slice(0, 4)} columns={["key", "summary", "status"]} />
+      </Panel>
+    );
+    if (id === "portfolio") return (
+      <Panel title="API portfolio" key={id}>
+        <Records rows={specs} columns={["name", "version", "status", "updatedAt"]} />
+      </Panel>
+    );
+    if (id === "integrations") return (
+      <Panel title="Integration health" key={id} action={<button type="button" onClick={() => setPage("Integration Hub")}>Manage<ArrowUpRight size={14} /></button>}>
+        <div className="stats-grid">
+          <Panel><small className="muted">Shared enabled</small><div className="stat-value">{enabled}/{integrations.length}</div></Panel>
+          <Panel><small className="muted">Personal connected</small><div className="stat-value">{personalConnections.filter(c => c.state === "CONNECTED").length}/{personalConnections.length}</div></Panel>
+        </div>
+        <Records rows={integrations.slice(0, 6)} columns={["name", "provider", "enabled"]} />
+      </Panel>
+    );
+    if (id === "activity") return (
+      <Panel title="Recent activity" key={id}>
+        {events.length ? <Records rows={events.slice(0, 8)} columns={["type", "message", "updatedAt"]} /> : (
+          <div className="empty">
+            <Activity size={22} />
+            <p>No workspace events are available yet. Activity appears here as integrations, tests and reviews are used.</p>
+          </div>
+        )}
+      </Panel>
+    );
+    return null;
+  };
   return (
     <>
-      <div className="toolbar home-toolbar">
-        <span className="muted">
-          {user ? "Signed in as " + String(user.name || "") + ". " : ""}
-          {project || application ? "Filtered by " + [project ? "project " + project : "", application ? "application " + application : ""].filter(Boolean).join(" · ") + ". " : ""}
-          {attentionCount} item{attentionCount === 1 ? "" : "s"} need{attentionCount === 1 ? "s" : ""} attention.
-        </span>
-        <span style={{ flex: 1 }} />
-        <button type="button" onClick={() => setCustomize((c) => !c)} aria-pressed={customize}>
-          {customize ? "Done customizing" : "Customize"}
-        </button>
-      </div>
-      {customize && hiddenWidgets.length > 0 && (
-        <Panel title="Hidden widgets">
-          <div className="toolbar">
-            {hiddenWidgets.map((id) => (
-              <button key={id} type="button" onClick={() => onShowWidget?.(id)}>
-                Show {HOME_WIDGET_TITLES[id] || id}
-              </button>
-            ))}
-          </div>
-        </Panel>
-      )}
-      <div className="stat-grid">
-        <Stat label="Open stories" value={openStories.length} hint="Assigned work · Jira" icon={<Columns3 size={16} />} onClick={() => setPage("Jira")} />
-        <Stat
-          label="Failed runs"
-          value={failedRuns.length}
-          delta={failedRuns.length ? failedRuns.length + " need attention" : runs.length ? "All recorded runs pass" : "No runs recorded yet"}
-          tone={failedRuns.length ? "red" : "green"}
-          icon={<FlaskConical size={16} />}
-          onClick={() => setPage("Test Library")}
-        />
-        <Stat
-          label="Healthy connections"
-          value={connHealthy + " / " + connections.length}
-          delta={connAttention.length ? connAttention.length + " need attention" : connections.length ? "All connected" : "No connections yet"}
-          tone={connAttention.length ? "amber" : "green"}
-          icon={<HeartPulse size={16} />}
-          onClick={() => setPage("Connection Health")}
-        />
-        <Stat label="Pending approvals" value={pendingEvents.length} hint="Approval queue · Integration Hub" icon={<Clock size={16} />} onClick={() => setPage("Integration Hub")} />
-      </div>
-      {widget("attention", "Needs attention", attentionCount ? <Badge tone="red">{attentionCount}</Badge> : null, (
-        <div className="attention-list">
-          {inReview.slice(0, 4).map((record) => <button key={record.id}
-            onClick={() => { selectSpec?.(record.id); setPage("API Workspace"); }}>
-            <Badge tone="purple">Review</Badge>{record.name}<ArrowUpRight size={15} />
-          </button>)}
-          {failedRuns.slice(0, 4).map((record) => <button key={record.id}
-            onClick={() => { if (record.specId) selectSpec?.(record.specId); setPage("Test Library"); }}>
-            <Badge tone="red">Failed run</Badge>{tests.find((test) => test.id === record.caseId)?.title || "API test"}<ArrowUpRight size={15} />
-          </button>)}
-          {connAttention.slice(0, 4).map((record) => <button key={record.id}
-            onClick={() => setPage("Connection Health")}>
-            <Badge tone="red">{String(record.state || "Error")}</Badge>{String(record.name || record.provider || record.id)}<ArrowUpRight size={15} />
-          </button>)}
-          {pendingEvents.slice(0, 4).map((record) => <button key={record.id}
-            onClick={() => setPage("Integration Hub")}>
-            <Badge tone="amber">Approval</Badge>{String(record.requester || record.integrationId || record.id)}<ArrowUpRight size={15} />
-          </button>)}
-          {attentionCount === 0 && <p className="muted">Nothing needs attention right now.</p>}
-        </div>
-      ))}
-      <div className="two-cols">
-        {widget("delivery", "Delivery pulse", <Badge tone="green">CURRENT WORKSPACE</Badge>, (
-          <>
-            <div className="progress-heading">
-              <span>Sprint completion</span>
-              <b>
-                {done}/{visibleStories.length} stories
-              </b>
-            </div>
-            <div className="progress">
-              <i
-                style={{
-                  width: `${visibleStories.length ? (done / visibleStories.length) * 100 : 0}%`,
-                }}
-              />
-            </div>
-            <div className="delivery-columns">
-              {["To Do", "In Progress", "Done"].map((s) => (
-                <div key={s}>
-                  <span className="muted">{s}</span>
-                  <strong>{visibleStories.filter((r) => r.status === s).length}</strong>
-                </div>
-              ))}
-            </div>
-            <Records
-              rows={visibleStories.slice(0, 4)}
-              columns={["key", "summary", "status"]}
-            />
-          </>
-        ))}
-        {widget("assigned", "Assigned work", null, (
-          <>
-            {openStories.length === 0 ? (
-              <EmptyState
-                title="No open stories"
-                body={project ? "No open stories in project " + project + ". Clear the project filter or pick another project." : "No open stories. New Jira stories will appear here."}
-                action={<button type="button" onClick={() => setPage("Jira")}>Open Jira</button>}
-              />
-            ) : (
-              openStories.slice(0, 5).map((s) =>
-                homeRow(
-                  String(s.id),
-                  <Badge tone={s.status === "In Progress" ? "blue" : "neutral"}>{String(s.status || "")}</Badge>,
-                  String(s.key || "") + " — " + String(s.summary || ""),
-                  "Jira",
-                  String(s.updatedAt || ""),
-                  () => setPage("Jira"),
-                ),
-              )
-            )}
-          </>
-        ))}
-      </div>
-      <div className="two-cols">
-        {widget("health", "Connection health", <Badge tone="blue">SUMMARY</Badge>, (
-          <>
-            {connections.length === 0 ? (
-              <EmptyState
-                title="No connections yet"
-                body="Connect a tool in Connection Studio and its live health will be summarized here."
-                action={<button type="button" onClick={() => setPage("Connection Studio")}>Open Connection Studio</button>}
-              />
-            ) : (
-              <>
-                <p>
-                  <b>{connHealthy}</b> healthy · <b>{connAttention.length}</b> need attention ·{" "}
-                  <b>{connections.length - connHealthy - connAttention.length}</b> not yet tested.
-                </p>
-                <p className="muted">
-                  Live status, last test, and reconnect live on Connection Health — this is a summary of saved connections.
-                </p>
-                <div className="toolbar">
-                  <button type="button" className="primary" onClick={() => setPage("Connection Health")}>
-                    Open Connection Health <ArrowUpRight size={15} />
-                  </button>
-                </div>
-              </>
-            )}
-          </>
-        ))}
-        {widget("actions", "Recommended next actions", null, (
-          <div className="action-list">
-            {nextActions.slice(0, 4).map(({ title, desc, page: target, Icon }) => (
-              <button key={title} onClick={() => setPage(target)}>
-                <Icon size={20} />
-                <span>
-                  <b>{title}</b>
-                  <small>{desc}</small>
-                </span>
-                <ArrowUpRight size={17} />
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="two-cols">
-        {widget("ai", "Recent AI tasks", null, (
-          <>
-            {aiDrafts.length === 0 ? (
-              <EmptyState
-                title="No AI tasks yet"
-                body="Drafts and AI tasks you start from AI Copilot will show up here."
-                action={<button type="button" onClick={() => setPage("AI Copilot")}>Open AI Copilot</button>}
-              />
-            ) : (
-              aiDrafts.slice(0, 5).map((d) =>
-                homeRow(
-                  String(d.id),
-                  <Badge tone="purple">AI</Badge>,
-                  String(d.title || d.id),
-                  "AI Copilot",
-                  String(d.updatedAt || ""),
-                  () => setPage("AI Copilot"),
-                ),
-              )
-            )}
-          </>
-        ))}
-        {widget("reports", "Scheduled reports", null, (
-          <>
-            {reportDefs.length === 0 ? (
-              <EmptyState
-                title="No scheduled reports"
-                body="Report schedules you create in Monitoring will show up here."
-                action={<button type="button" onClick={() => setPage("Monitoring")}>Open Monitoring</button>}
-              />
-            ) : (
-              reportDefs.slice(0, 5).map((r) =>
-                homeRow(
-                  String(r.id),
-                  <Badge tone="blue">Report</Badge>,
-                  String(r.name || r.id),
-                  "Monitoring",
-                  String(r.updatedAt || ""),
-                  () => setPage("Monitoring"),
-                ),
-              )
-            )}
-          </>
-        ))}
-      </div>
-      <div className="two-cols">
-        {widget("incidents", "Production signals", null, (
-          <>
+      <section className="command-center" aria-labelledby="dashboard-title">
+        <div className="command-center-header">
+          <div>
+            <Badge tone="blue">ENGINEERING COMMAND CENTER</Badge>
+            <h2 id="dashboard-title">Focus on the work that needs you now.</h2>
             <p>
-              <b>{openInvestigations.length}</b> open investigation{openInvestigations.length === 1 ? "" : "s"} ·{" "}
-              <b>{enabledAlerts}</b> alert rule{enabledAlerts === 1 ? "" : "s"} watching production.
+              Live workspace signals across contracts, tests, delivery, integrations and operations.
+              No sample metrics are shown; empty states mean the underlying workspace has no records yet.
             </p>
-            {openInvestigations.length === 0 ? (
-              <p className="muted">No open investigations. New incidents surface here with a link to investigate.</p>
-            ) : (
-              openInvestigations.slice(0, 4).map((inv) =>
-                homeRow(
-                  String(inv.id),
-                  <Badge tone="amber">{String(inv.status || "Open")}</Badge>,
-                  String(inv.title || inv.id),
-                  "Monitoring",
-                  String(inv.updatedAt || ""),
-                  () => setPage("Monitoring"),
-                ),
-              )
-            )}
-          </>
-        ))}
-        {widget("prs", "Pending pull requests", null, (
-          <EmptyState
-            icon={<GitPullRequest size={20} />}
-            title="Pull requests load live from GitHub"
-            body="This workspace does not store pull requests. Open GitHub to see pending reviews."
-            action={<button type="button" onClick={() => setPage("GitHub")}>Open GitHub</button>}
-          />
-        ))}
-      </div>
-      {widget("favorites", "Favorites & recent", null, (
-        <div className="two-cols compact">
-          <div>
-            <div className="section-label">Favorites</div>
-            {favorites.length === 0 ? (
-              <p className="muted">No favorites yet. Star a page from its header to pin it here.</p>
-            ) : (
-              favorites.map((fav) => {
-                const FavIcon = ICON_OF[fav] || Star;
-                return (
-                  <button key={fav} type="button" className="home-row" onClick={() => setPage(fav)}>
-                    <FavIcon size={16} />
-                    <span className="home-row-main"><span className="home-row-title">{fav}</span></span>
-                    <ArrowUpRight size={15} />
-                  </button>
-                );
-              })
-            )}
           </div>
-          <div>
-            <div className="section-label">Recent</div>
-            {recents.filter((r) => r !== "Dashboard").length === 0 ? (
-              <p className="muted">Pages you visit will appear here.</p>
-            ) : (
-              recents.filter((r) => r !== "Dashboard").slice(0, 5).map((recent) => {
-                const RecentIcon = ICON_OF[recent] || History;
-                return (
-                  <button key={recent} type="button" className="home-row" onClick={() => setPage(recent)}>
-                    <RecentIcon size={16} />
-                    <span className="home-row-main"><span className="home-row-title">{recent}</span></span>
-                    <ArrowUpRight size={15} />
-                  </button>
-                );
-              })
-            )}
-          </div>
+          <Badge tone="purple">{roleLabel}</Badge>
         </div>
-      ))}
-      {widget("portfolio", "API portfolio", null, (
-        <Records
-          rows={visibleSpecs}
-          columns={["name", "version", "status", "updatedAt"]}
-        />
-      ))}
+        <div className="quick-actions">
+          {quickActions.slice(0, 4).map(([title, detail, target, Icon]) => (
+            <button type="button" className="quick-action" key={title} onClick={() => setPage(target)}>
+              <Icon size={17} />
+              <span><b>{title}</b><small>{detail}</small></span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <div className="dashboard-widget-controls">
+        <details>
+          <summary>Customize dashboard</summary>
+          <div className="widget-menu" role="menu" aria-label="Dashboard widgets">
+            {widgetOrder.map(id => (
+              <div className="widget-menu-row" key={id}>
+                <input
+                  id={"widget-" + id}
+                  type="checkbox"
+                  checked={!hiddenWidgets.includes(id)}
+                  onChange={() => toggleWidget(id)}
+                />
+                <label htmlFor={"widget-" + id}><span>{widgetNames[id]}</span></label>
+                <button type="button" aria-label={"Move " + widgetNames[id] + " up"} onClick={() => moveWidget(id, -1)}>↑</button>
+                <button type="button" aria-label={"Move " + widgetNames[id] + " down"} onClick={() => moveWidget(id, 1)}>↓</button>
+              </div>
+            ))}
+          </div>
+        </details>
+      </div>
+      {widgetOrder.filter(id => !hiddenWidgets.includes(id)).map(renderWidget)}
     </>
   );
 }
