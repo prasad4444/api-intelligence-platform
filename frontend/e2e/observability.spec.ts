@@ -17,7 +17,7 @@ test("Monitoring page renders all observability sections", async ({ page }) => {
     .getByRole("button", { name: "Monitoring", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Monitoring", exact: true }),
+    page.locator("main > .page-head").getByRole("heading", { name: "Monitoring", exact: true }),
   ).toBeVisible();
   for (const tab of [
     "Reports",
@@ -49,7 +49,7 @@ test("Connection Studio offers Splunk provider and Add app flow", async ({
     .getByRole("button", { name: "Connection Studio", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Connection Studio", exact: true }),
+    page.locator("main > .page-head").getByRole("heading", { name: "Connection Studio", exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: /Add app/ }).click();
   const provider = page.getByLabel("Provider");

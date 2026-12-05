@@ -26,6 +26,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.Disposable;
+import reactor.core.Disposables;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -66,18 +67,9 @@ public class ChatService {
     this.policies = policies;
   }
 
-  private final Map<String, Disposable> inflight = new ConcurrentHashMap<>();
-  private final Map<String, String> inflightMessage = new ConcurrentHashMap<>();
-
-  /**
-   * D8: conversations with a send reserved (taken in {@link #send} before
-   * any side effect, released when the stream terminates or setup throws).
-   * The old code only tracked the subscription in {@code inflight} — and
-   * only once the lazy Flux was subscribed to — so a second concurrent
-   * send overwrote the map entry and orphaned the first stream's cancel.
-   * The reservation closes that window: a second send gets 409.
-   */
-  private final java.util.Set<String> sendReserved = ConcurrentHashMap.newKeySet();
+  // Reserve before sending or writing messages. The same handle is used for
+  // cancellation and removed before the stream signals completion.
+  private final Map<String, Disposable.Swap> sendReserved = new ConcurrentHashMap<>();
 
   public ChatService(JdbcTemplate db, RecordStore store, PlatformUserService users,
       ConnectionService connections, IntegrationService integrations, ChatAdapters adapters,
@@ -274,7 +266,8 @@ public class ChatService {
     // stream's cancel. Reserved before any side effect (grant consumption,
     // message writes) and released when the stream terminates/disposes or
     // when the synchronous setup below throws.
-    if (!sendReserved.add(conversationId)) {
+    var reservation = Disposables.swap();
+    if (sendReserved.putIfAbsent(conversationId, reservation) != null) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "Another send is already running in this conversation — cancel it or wait for it to finish");
     }
@@ -349,6 +342,14 @@ public class ChatService {
     }
     final var outbound = stream;
     flux = Flux.create(emitter -> {
+      emitter.onDispose(() -> {
+        reservation.dispose();
+        sendReserved.remove(conversationId, reservation);
+      });
+      if (reservation.isDisposed()) {
+        emitter.complete();
+        return;
+      }
       var metaData = ChatSupport.JSON.createObjectNode();
       metaData.put("messageId", assistantMessageId);
       metaData.put("provider", connector.path("provider").asText());
@@ -382,6 +383,7 @@ public class ChatService {
             taskMeta.set("error", chatError.data());
             finishMessage(assistantMessageId, text.toString(), "error", taskMeta);
             emitter.next(ServerSentEvent.<JsonNode>builder(chatError.data()).event("error").build());
+            sendReserved.remove(conversationId, reservation);
             emitter.complete();
           },
           () -> {
@@ -392,18 +394,13 @@ public class ChatService {
             done.put("messageId", assistantMessageId);
             done.put("requestId", requestId);
             emitter.next(ServerSentEvent.<JsonNode>builder(done).event("done").build());
+            sendReserved.remove(conversationId, reservation);
             emitter.complete();
           });
-      inflight.put(conversationId, sub);
-      inflightMessage.put(conversationId, assistantMessageId);
-      emitter.onDispose(() -> {
-        sendReserved.remove(conversationId);
-        inflight.remove(conversationId, sub);
-        inflightMessage.remove(conversationId, assistantMessageId);
-      });
+      reservation.update(sub);
     });
     } catch (RuntimeException e) {
-      sendReserved.remove(conversationId);
+      sendReserved.remove(conversationId, reservation);
       throw e;
     }
     return flux;
@@ -411,11 +408,13 @@ public class ChatService {
 
   public ObjectNode cancel(String conversationId, String username) {
     ownConversation(conversationId, username);
-    var sub = inflight.remove(conversationId);
-    if (sub != null) sub.dispose();
-    // Also release a reservation whose stream was never subscribed to.
-    sendReserved.remove(conversationId);
-    var result = store.parse("{}").put("cancelled", sub != null);
+    var reservation = sendReserved.get(conversationId);
+    boolean cancelled = reservation != null && reservation.get() != null;
+    if (reservation != null) {
+      reservation.dispose();
+      sendReserved.remove(conversationId, reservation);
+    }
+    var result = store.parse("{}").put("cancelled", cancelled);
     return result;
   }
 

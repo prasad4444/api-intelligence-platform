@@ -33,9 +33,10 @@ test("login and every workspace module renders", async ({ page }) => {
     await page
       .locator("nav")
       .getByRole("button", { name, exact: true })
+      .and(page.locator("button[aria-label]"))
       .click();
     await expect(
-      page.getByRole("heading", { name, exact: true }),
+      page.locator("main > .page-head").first().getByRole("heading", { name, exact: true }),
     ).toBeVisible();
     if(name==='Architecture')await expect(page.locator('.diagram svg')).toBeVisible({timeout:15000});
     await page.screenshot({
@@ -76,7 +77,7 @@ test("contract lint, local request rejection and capacity workbook import", asyn
     .click();
   await page.getByLabel("Request URL").fill("http://169.254.169.254");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("blocked");
+  await expect(page.getByRole("alert")).toContainText("blocked");
   await page
     .locator("nav")
     .getByRole("button", { name: "Team Capacity", exact: true })
@@ -158,3 +159,21 @@ test("mobile workspace stays within the viewport", async ({ page }) => {
 });
 
 test('request response rendering and time-limited regex worker',async({page})=>{await login(page);await page.locator('nav').getByRole('button',{name:'Request Studio',exact:true}).click();await page.route('**/api/client/send',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({status:200,body:'{"ok":true}',durationMs:12,headers:{'content-type':'application/json'}})}));await page.getByRole('button',{name:'Send',exact:true}).click();await expect(page.getByLabel('Response body')).toContainText('"ok": true');await page.locator('nav').getByRole('button',{name:'Dev Utilities',exact:true}).click();await page.getByRole('button',{name:'Regex',exact:true}).click();await page.getByLabel('Utility input').fill('a'.repeat(2000)+'!');await page.getByLabel('Regex pattern').fill('(a+)+$');await page.getByRole('button',{name:'Run Regex',exact:true}).click();await expect(page.locator('.output')).toContainText('execution limit');});
+
+test("Utilities Browser previews an embeddable site inside the workspace", async ({ page }) => {
+  await login(page);
+  await page.route("https://browser-preview.example/", route =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Preview fixture</h1>" }),
+  );
+  await page.locator("nav").getByRole("button", { name: "Dev Utilities", exact: true }).click();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await page.getByRole("textbox", { name: "Website address" }).fill("browser-preview.example");
+  await page.getByRole("button", { name: "Go", exact: true }).click();
+  await expect(page.frameLocator('iframe[title="Website preview"]').getByRole("heading", {
+    name: "Preview fixture",
+  })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open in tab" })).toHaveAttribute(
+    "href",
+    "https://browser-preview.example/",
+  );
+});
