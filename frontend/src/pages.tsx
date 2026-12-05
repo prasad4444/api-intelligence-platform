@@ -1,5 +1,7 @@
+import { UtilityBrowser } from "./UtilityBrowser";
 import AiTools from "./AiTools";
 import GitHubPostman from "./GitHubPostman";
+import { LocalGitHub, type LocalRepository } from "./LocalGitHub";
 import { PersonalConnections, AdminUsers } from "./PersonalConnections";
 import { importAiCurl, exportAiCurl, importLiveAiCurl, type LiveAiCurlImport } from "./ai-curl";
 import UsageHistory from "./UsageHistory";
@@ -68,6 +70,7 @@ import {
   PageHeader,
   Stat,
   Tabs,
+  Empty,
   EmptyState,
   ErrorState,
   VirtualList,
@@ -2065,7 +2068,47 @@ function GitHubResultView({ result, onOpenPath }: { result: unknown; onOpenPath:
   return <JsonView value={result} />;
 }
 
-export function GitHubPage({ data, run, reload, setPage }: PageProps) {
+export function GitHubPage(props: PageProps) {
+  const allowLocal = props.roles?.includes("ROLE_ADMIN") ?? false;
+  const [mode, setMode] = useState<"local" | "api">();
+  const [repository, setRepository] = useState<LocalRepository>();
+  const [refreshing, setRefreshing] = useState(false);
+  const [localError, setLocalError] = useState("");
+  async function refresh() {
+    setRefreshing(true);
+    setLocalError("");
+    try {
+      const details: LocalRepository = await request("/utilities/local-git");
+      setRepository(details);
+      setMode(current => current ?? (details.configured ? "local" : "api"));
+    } catch (failure) {
+      setLocalError(failure instanceof Error ? failure.message : String(failure));
+      setMode(current => current ?? "api");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  useEffect(() => {
+    if (allowLocal) void refresh();
+  }, [allowLocal]);
+
+  const local = allowLocal && mode === "local";
+  return <>
+    <PageHeader eyebrow="Development · GitHub" title="GitHub"
+      description="Browse committed files and history from a local checkout, or use a GitHub API connection." />
+    {allowLocal && <div className="toolbar" role="group" aria-label="GitHub source">
+      <button aria-pressed={local} onClick={() => setMode("local")}>Local Git checkout</button>
+      <button aria-pressed={!local} onClick={() => setMode("api")}>GitHub API</button>
+    </div>}
+    {local && localError && <p role="alert">{localError}</p>}
+    {local && <LocalGitHub repository={repository} refresh={() => void refresh()} refreshing={refreshing} />}
+    <div hidden={local || (allowLocal && mode === undefined)}>
+      <GitHubApiPage {...props} />
+    </div>
+  </>;
+}
+
+function GitHubApiPage({ data, run, reload, setPage }: PageProps) {
   const personal = (data.connections || []).filter((i) => i.provider === "github");
   const shared = data.integrations?.filter((i) => i.provider === "github") || [];
   const [githubId, setGithubId] = useState(""),
@@ -2214,14 +2257,8 @@ export function GitHubPage({ data, run, reload, setPage }: PageProps) {
   const treeCrumbs = treePath ? treePath.split("/").filter(Boolean) : [];
   return (
     <>
-      <PageHeader
-        eyebrow="Development · GitHub"
-        title="GitHub"
-        description="Browse repositories and propose branches, commits and pull requests. Every write goes to the approval queue before execution — nothing is pushed directly."
-        actions={<Badge tone={c?.enabled ? "green" : "neutral"}>{c ? (c.enabled ? "Connected · " + c.name : "Not connected · " + c.name) : "No GitHub connection"}</Badge>}
-      />
       <PersonalConnections connections={personal} providerFilter="github" onChange={() => void reload(["connections"])} setPage={setPage} />
-      <Panel title="Repository browser">
+      <Panel title="Repository browser" action={<Badge tone={c?.enabled ? "green" : "neutral"}>{c ? c.name : "No GitHub connection"}</Badge>}>
         {(personal.length + shared.length) > 1 && <Field label="GitHub connection"><select value={c?.id || ""} onChange={e => setGithubId(e.target.value)}>
           {[...personal, ...shared].map(item => <option key={item.id} value={item.id}>{item.owner ? "My · " : "Shared · "}{item.name}</option>)}
         </select></Field>}
@@ -2826,6 +2863,7 @@ export function Copilot(props: PageProps) {
           </button>
         </Panel>
       </div>
+    </>}
       <AiDraftReview {...props} />
     </>
   );
@@ -2932,10 +2970,11 @@ export function Admin({ run, roles }: PageProps) {
     </>
   );
 }
-export function Utilities({ data, setPage }: PageProps) {
+export function Utilities({ data, roles, setPage }: PageProps) {
   const githubConnections = [...(data.connections || []), ...(data.integrations || [])]
     .filter(row => row.provider === "github" && row.enabled);
   const utilityTools: { name: string; description: string }[] = [
+    { name: "Browser", description: "Open a website inside Utilities" },
     { name: "JSON format", description: "Pretty-print JSON" },
     { name: "YAML format", description: "Pretty-print YAML" },
     { name: "XML format", description: "Pretty-print XML" },
@@ -2958,6 +2997,7 @@ export function Utilities({ data, setPage }: PageProps) {
     [password, setPassword] = useState(""),
     [utilitySearch, setUtilitySearch] = useState("");
   const utilityGroups = [
+    ["Web", ["Browser"]],
     ["Formatters", ["JSON format", "YAML format", "XML format", "SQL format"]],
     ["Compare", ["Text compare", "JSON compare", "YAML compare", "XML compare"]],
     ["Encoding", ["Base64 encode", "Base64 decode", "URL encode", "URL decode"]],
@@ -3158,8 +3198,8 @@ export function Utilities({ data, setPage }: PageProps) {
   const activeTool = utilityTools.find((t) => t.name === tool) || utilityTools[0];
   return (
     <>
-      <PageHeader eyebrow="Dev Utilities" title="Utilities" description="Local-only formatters, encoders, inspectors and generators. Nothing leaves your browser." />
-      <GitHubPostman connections={githubConnections} setPage={setPage} />
+      <PageHeader eyebrow="Dev Utilities" title="Utilities" description="Preview websites, format data, and generate API exports." />
+      <GitHubPostman allowLocal={roles?.includes("ROLE_ADMIN") ?? false} connections={githubConnections} onConnect={() => setPage("GitHub")} />
       <div className="utility-browser">
         <input aria-label="Search developer utilities" placeholder="Search utilities…" value={utilitySearch} onChange={event => setUtilitySearch(event.target.value)} />
         {visibleUtilityGroups.map(([group, tools]) => (
@@ -3180,46 +3220,51 @@ export function Utilities({ data, setPage }: PageProps) {
         ))}
         {!visibleUtilityGroups.length && <div className="empty"><p>No utilities match this search.</p></div>}
       </div>
-      <span className="section-label">{activeTool.name} — {activeTool.description}</span>
-      <div className="two-cols" style={{ marginTop: 8 }}>
-        <Panel title="Input">
-          <textarea
-            aria-label="Utility input"
-            className="code tall"
-            value={left}
-            onChange={(e) => setLeft(e.target.value)}
-          />
-          {(tool.includes("compare") || tool === "Regex") && (
-            <Field
-              label={tool === "Regex" ? "Regex pattern" : "Comparison input"}
-            >
+      <div hidden={tool !== "Browser"}><UtilityBrowser /></div>
+      {tool !== "Browser" && (
+        <>
+          <span className="section-label">{activeTool.name} — {activeTool.description}</span>
+          <div className="two-cols" style={{ marginTop: 8 }}>
+            <Panel title="Input">
               <textarea
-                className="code"
-                value={right}
-                onChange={(e) => setRight(e.target.value)}
+                aria-label="Utility input"
+                className="code tall"
+                value={left}
+                onChange={(e) => setLeft(e.target.value)}
               />
-            </Field>
-          )}
-          {tool.startsWith("AES") && (
-            <Field label="Passphrase">
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </Field>
-          )}
-          <button className="primary" onClick={execute}>
-            Run {tool}
-          </button>
-        </Panel>
-        <Panel title="Output">
-          <JsonView value={output} />
-          <button onClick={() => navigator.clipboard.writeText(output)}>
-            <Copy size={14} /> Copy
-          </button>
-        </Panel>
-      </div>
+              {(tool.includes("compare") || tool === "Regex") && (
+                <Field
+                  label={tool === "Regex" ? "Regex pattern" : "Comparison input"}
+                >
+                  <textarea
+                    className="code"
+                    value={right}
+                    onChange={(e) => setRight(e.target.value)}
+                  />
+                </Field>
+              )}
+              {tool.startsWith("AES") && (
+                <Field label="Passphrase">
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </Field>
+              )}
+              <button className="primary" onClick={execute}>
+                Run {tool}
+              </button>
+            </Panel>
+            <Panel title="Output">
+              <JsonView value={output} />
+              <button onClick={() => navigator.clipboard.writeText(output)}>
+                <Copy size={14} /> Copy
+              </button>
+            </Panel>
+          </div>
+        </>
+      )}
     </>
   );
 }

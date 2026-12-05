@@ -424,7 +424,6 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
     ({ confirmedFields: [], authorizedOperations: [], environmentId: "" });
   const [timeline, setTimeline] = useState<ActivityEvent[]>([]);
   const [timelineLoading, setTimelineLoading] = useState(true);
-  const [captureFilter, setCaptureFilter] = useState("");
   const [sites, setSites] = useState<Row[]>(connection.jiraSites || []);
   const [cloudId, setCloudId] = useState(connection.cloudId || "");
   const [error, setError] = useState("");
@@ -487,12 +486,6 @@ function StudioTab({ connection, onChange, spec, environments, githubConnections
   const permissions = connection.verifiedScopes
     ? (Array.isArray(connection.verifiedScopes) ? connection.verifiedScopes.join(", ") : String(connection.verifiedScopes))
     : "—";
-  const captures = (session?.captures || []).filter(c => {
-    const q = captureFilter.trim().toLowerCase();
-    if (!q) return true;
-    return [c.method, c.url, String(c.status ?? ""), c.contentType || ""]
-      .join(" ").toLowerCase().includes(q);
-  });
 
   return (
     <div className="studio-grid">

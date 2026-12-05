@@ -677,6 +677,11 @@ const toggleFavorite
   if (!user) return <Login onLogin={setUser} />;
   const spec =
     (data.specs || []).find((s) => s.id === specId) || (data.specs || [])[0];
+  const environmentProfiles = data.environments || [];
+  const integrationRows = data.integrations || [];
+  const enabledIntegrations = integrationRows.filter(row => row.enabled).length;
+  const reviewItems = (data.specs || []).filter(row => row.status === "IN_REVIEW");
+  const failedRuns = (data.runs || []).filter(row => row.status === "FAIL");
   const props: PageProps = {
     data,
     reload,
@@ -1076,11 +1081,11 @@ const toggleFavorite
                 ) : <div className="empty compact-empty"><Bell size={20} /><p>No notifications yet. Scheduled reports and alert episodes will appear here.</p></div>}
               </div>
             )}
-            <select className="theme-select" aria-label="Theme" value={theme} onChange={event => setTheme(event.target.value)}>
+            <select className="theme-select" aria-label="Theme" value={theme} onChange={event => setTheme(event.target.value as ThemePref)}>
               <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
             </select>
-            <select className="density-select" aria-label="Workspace density" value={density} onChange={event => setDensity(event.target.value)}>
-              <option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option>
+            <select className="density-select" aria-label="Workspace density" value={density} onChange={event => setDensity(event.target.value as DensityPref)}>
+              <option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="standard">Standard</option>
             </select>
             <button
               type="button"
@@ -1187,7 +1192,7 @@ const toggleFavorite
             ) : page === "AI Copilot" ? (
               <Copilot {...props} />
             ) : page === "Dev Utilities" ? (
-              <Utilities />
+              <Utilities {...props} />
             ) : page === "Integration Hub" ? (
               <Integrations {...props} />
             ) : page === "GitHub" ? (
@@ -1717,7 +1722,7 @@ const HOME_WIDGET_TITLES: Record<string, string> = {
   actions: "Recommended next actions",
   portfolio: "API portfolio",
 };
-function Dashboard({ data, setPage, selectSpec, user, context, favorites = [], recents = [], hiddenWidgets = [], onHideWidget, onShowWidget, roles }: PageProps) {
+function Dashboard({ data, setPage, selectSpec, user, context, favorites = [], recents = [], roles }: PageProps) {
   const [customize, setCustomize] = useState(false);
   const specs = data.specs || [],
     tests = data.tests || [],

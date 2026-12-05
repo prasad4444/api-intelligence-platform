@@ -99,6 +99,7 @@ describe("AI Workspace redesign (v2)", () => {
       reload={vi.fn()}
       renderEditor={() => null}
     />);
+    fireEvent.click(screen.getByRole("tab", { name: "Configure & test" }));
     expect(await screen.findByText("No Microsoft Copilot connection yet.")).toBeInTheDocument();
     expect(screen.getByText("Not configured")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Configure Microsoft Copilot/ })).toBeInTheDocument();

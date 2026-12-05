@@ -102,6 +102,25 @@ class ConnectionServiceTest {
   }
 
   @Test
+  void jiraReconnectUsesSavedProviderAndDataCenterCredential() {
+    server.stubFor(get(urlEqualTo("/jira/rest/api/2/myself"))
+      .withHeader("Authorization", equalTo("Bearer fixture-jira-pat"))
+      .willReturn(okJson("{\"displayName\":\"Alice Jira\"}")));
+    var saved = connections.connect(store.parse("{}")
+      .put("provider", "jira").put("name", "Internal Jira")
+      .put("baseUrl", server.baseUrl() + "/jira").put("jiraDeployment", "data-center")
+      .put("authType", "BEARER").put("credential", "fixture-jira-pat"), "alice");
+    assertEquals("CONNECTED", saved.path("state").asText());
+
+    String id = saved.path("id").asText();
+    var result = controller.reconnect(id, store.parse("{}").put("id", id), alice);
+    assertEquals("CONNECTED", result.path("state").asText());
+    assertEquals(id, result.path("id").asText());
+    server.verify(2, getRequestedFor(urlEqualTo("/jira/rest/api/2/myself"))
+      .withHeader("Authorization", equalTo("Bearer fixture-jira-pat")));
+  }
+
+  @Test
   void githubConnectNormalizesWebsiteHostAndApiKeyAuth() {
     // No credential: connect returns early without a live verify, so the
     // stored row proves normalization without any network call.

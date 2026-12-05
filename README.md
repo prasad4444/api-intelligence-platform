@@ -175,7 +175,7 @@ The Postman-style workbench now includes request tabs, nested collections, param
 | Governance | Configurable lint rules, contract scores, actionable findings and persisted score trends |
 | Architecture | Live Mermaid preview, API-derived diagrams, saved sources, Mermaid and draw.io import/export with basic flowchart shapes and preserved source |
 | AI Copilot | OpenAI-compatible, Azure, Ollama and Anthropic adapters; assistants; explicit rule-based fallback; Friday space listing, SSE chat and approved streaming workflow signals |
- | Dev Utilities | Searchable local JSON/YAML/XML formatting, text/JSON diff, Base64, JWT decode, SHA-256, regex, AES-GCM with PBKDF2, Postman and Mermaid generation from GitHub OpenAPI and Spring MVC files, plus timestamp, UUID, cron and HTTP-status utilities |
+ | Dev Utilities | Browser preview, searchable local JSON/YAML/XML formatting, text/JSON diff, Base64, JWT decode, SHA-256, regex, AES-GCM with PBKDF2, Postman and Mermaid generation from GitHub OpenAPI and Spring MVC files, plus timestamp, UUID, cron and HTTP-status utilities |
 | Integration Hub | Provider catalog, custom HTTP connectors, encrypted credential rotation, Bearer/Basic/API-key/OAuth2 client-credentials auth, per-connector roles, single-use action approvals |
 | Admin | Workspace role matrix, operational settings and audit trail |
 
@@ -191,6 +191,9 @@ The frontend uses a centralized light/dark design token system, grouped workspac
 Configure tools under **Integration Hub → Manage connection**. Credentials are encrypted in the vault and referenced by name; the application never offers an endpoint to retrieve their plaintext. For Basic authentication store `username:password`; for Bearer/PAT/API-key authentication store the token itself. Supplying a new credential rotates it.
 
 Private destinations require separate administrator approval or a matching entry in `INTEGRATION_PRIVATE_HOSTS`. Use `INTEGRATION_HOSTS` for optional bootstrap allowlisting. Generic Request Studio calls block private destinations. The Friday daemon continues to use the exact server-configured `FRIDAY_URL`. The server checks DNS answers and the connected peer, refuses redirect following, caps buffered responses at 2 MB and applies timeouts.
+
+For Jira Cloud sites reached through an organization-approved shared IPv4 route (`100.64.0.0/10`), set `JIRA_SHARED_ADDRESS_HOSTS` in the server process environment to the exact site hostname, such as `example.atlassian.net`. Separate multiple exact hostnames with commas. In IntelliJ, open **Run → Edit Configurations**, add the variable under **Environment variables** for the Spring Boot run configuration, and restart the app. Then open **Connection Studio → My Jira**, select **Email + API token**, use the site's HTTPS base URL, and click **Test**. The setting is empty by default and applies only to Jira Cloud API token requests on HTTPS port 443. The server still validates all resolved addresses and the connected peer.
+
 
 **Writes:** propose the exact method/path/body → inspect it in Approval queue → reviewer approves → authorized operator executes once. A changed connector revision invalidates its earlier approvals. Failure consumes the approval to avoid accidental duplicate writes; inspect provider state before proposing a retry. AI chat requests can incur provider charges and are initiated directly by the user.
 

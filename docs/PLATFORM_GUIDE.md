@@ -29,7 +29,7 @@ The database defaults to `./data/platform.sqlite` and browser profiles to `./dat
 | Monitoring | Query Splunk, compare report windows, export snapshots, schedule reports, evaluate alerts, deliver notifications, and investigate with contextual evidence. |
 | AI Copilot and AI Tools | Select an enabled provider, preview outgoing context, and confirm sends. Use provider chat and tasks, review generated tests/contracts/diagrams/Jira story drafts, and track output in conversation history. |
 | Knowledge | Search owner-scoped evidence such as reports, incidents, investigations, and chat. Jira and Confluence have a separate combined search API. |
-| Dev Utilities | Format and compare JSON/YAML/XML/text, use Base64 or JWT decoding, SHA-256, guarded regex, and AES-GCM, and download a Postman collection and Mermaid diagrams from a GitHub file. JWT decoding displays its content without verifying the signature. |
+| Dev Utilities | Preview embeddable websites, format and compare JSON/YAML/XML/text, use Base64 or JWT decoding, SHA-256, guarded regex, and AES-GCM, and download a Postman collection and Mermaid diagrams from a GitHub file. JWT decoding displays its content without verifying the signature. |
 | Connection Studio | Configure personal connections, diagnose browser launch, pair supported web apps, record authorized requests, infer and review connectors, and inspect connector versions and browser operations. |
 | Integration Hub and Admin | Maintain shared connector definitions and vault references. Manage users, roles, destination approvals, request diagnostics, connector action approvals, and audit records. |
 | Connection Health and Session Management | Inspect connection state and recovery guidance, retest or reconnect, and resume eligible work after authentication. |
@@ -68,6 +68,16 @@ Private destinations require explicit admin approval through the private-host AP
 7. Check `baseUrl`, path variables, authentication, examples, and request bodies before sending a request. Spring exports leave `baseUrl` and `path_…` variable values empty. OpenAPI exports use the contract's server and examples where supplied.
 
 The utility reads one regular file up to 256 KiB through GitHub's Contents API using the chosen connection and the existing server-side authorization and destination checks. The Spring parser recognizes literal `@GetMapping`, `@PostMapping`, `@PutMapping`, `@PatchMapping`, `@DeleteMapping`, and explicit HTTP methods in `@RequestMapping` on methods in annotated controller classes. It combines literal class and method mappings and recognizes simple `{name}` path variables. The Spring result contains methods and URLs. Use OpenAPI to export documented payload examples, parameters, and response metadata. Constants, custom composed annotations, framework configuration, regex/path wildcards, inherited mappings, and other frameworks require an OpenAPI file or manual completion. Collection generation reads source and returns data. It does not compile or run repository code, call the generated endpoints, or pass the GitHub credential to Postman.
+
+### Use a local Git checkout
+
+1. Clone the repository once using your approved Git CLI or GitHub Desktop setup. Verify that `git --version` works in the IntelliJ terminal and that the clone's `origin` is the intended remote. The app uses Git on PATH and runs under the account that starts the JAR.
+2. In the IntelliJ run configuration, set `GITHUB_LOCAL_REPOSITORY` to the full checkout root, such as `C:\work\orders-service`. Start the app and sign in as a platform administrator.
+3. Open **GitHub** and select **Local Git checkout**. Choose an `origin/…` branch to browse fetched files and commit history. Open an OpenAPI file or Spring controller to generate exports in place. You can also use **Dev Utilities → GitHub to Postman and diagrams** if you already know the file path.
+4. Generate the collection and diagrams. **Refresh branches** reloads the branch list and the latest fetch status.
+5. The app fetches branch updates at startup and periodically while it runs. It does not require an API Intelligence GitHub token for this workflow. Configure `GITHUB_LOCAL_FETCH_INTERVAL_MS` to change the five-minute default, or set `GITHUB_LOCAL_AUTO_FETCH=false` to use only refs already available in the clone.
+
+This mode reads committed files from the configured checkout. Fetch updates remote-tracking refs while preserving the checked-out branch and working files. The Java process must already have approved, noninteractive Git access for background fetches. If fetch fails, existing local and previously fetched branches remain available. Use a trusted checkout configured by the platform operator. Use **GitHub API** for pull requests, reviews, and approval-gated writes when the GitHub connection can reach its approved API endpoint.
 
 ### Jira Cloud with an API token
 
@@ -191,6 +201,10 @@ The cURL importer parses a copied HTTP request into a template and credential fi
 | `GitHubCollectionController`, `SpringPostmanCollection`, `GitHubPostman.tsx` | Authorize and read the GitHub file, statically extract supported Spring routes or reuse the OpenAPI exporter, and download the resulting collection. `GitHubApiDiagrams.tsx` previews and exports Mermaid for a selected operation. |
 
 ## Common workflows
+
+### Browser preview
+
+Open **Dev Utilities → Browser**, enter an HTTP or HTTPS address, and select **Go**. Back and Forward track addresses entered in the utility. Sites that block embedding or require a top-level sign-in can be opened with **Open in tab**. The preview uses the browser already running API Intelligence and needs no controlled Chromium installation.
 
 ### Turn an API contract into requests and tests
 

@@ -36,6 +36,8 @@ platform:
   # or a listing here / in integration-private-hosts.
   integration-hosts: ${INTEGRATION_HOSTS:}
   integration-private-hosts: ${INTEGRATION_PRIVATE_HOSTS:}
+  # Exact Jira Cloud sites on an organization-approved shared-address route.
+  jira-shared-address-hosts: ${JIRA_SHARED_ADDRESS_HOSTS:}
   windows-auth-hosts: ${WINDOWS_AUTH_HOSTS:}
   windows-curl: ${WINDOWS_CURL:curl.exe}
   policy:

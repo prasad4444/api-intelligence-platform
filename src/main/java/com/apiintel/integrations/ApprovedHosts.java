@@ -61,6 +61,7 @@ public class ApprovedHosts {
   private final Set<String> dynamic = ConcurrentHashMap.newKeySet();
   private final Set<String> dynamicPrivate = ConcurrentHashMap.newKeySet();
   private final String friday;
+  private final Set<String> jiraSharedAddressHosts;
 
   @org.springframework.beans.factory.annotation.Autowired
   public ApprovedHosts(
@@ -69,7 +70,8 @@ public class ApprovedHosts {
     AuditService audit,
     @Value("${platform.integration-hosts:}") String hosts,
     @Value("${platform.integration-private-hosts:}") String privateHosts,
-    @Value("${platform.friday-url:http://localhost:18080}") String friday
+    @Value("${platform.friday-url:http://localhost:18080}") String friday,
+    @Value("${platform.jira-shared-address-hosts:}") String jiraSharedAddressHosts
   ) {
     this.store = store;
     this.guard = guard;
@@ -77,6 +79,18 @@ public class ApprovedHosts {
     this.bootstrap = split(hosts);
     this.bootstrapPrivate = split(privateHosts);
     this.friday = friday;
+    this.jiraSharedAddressHosts = split(jiraSharedAddressHosts);
+    for (String host : this.jiraSharedAddressHosts) {
+      if (!host.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.atlassian\\.net")) {
+        throw new IllegalArgumentException("JIRA_SHARED_ADDRESS_HOSTS requires exact Jira Cloud site hostnames");
+      }
+    }
+  }
+
+  public ApprovedHosts(
+    RecordStore store, NetworkGuard guard, AuditService audit, String hosts, String privateHosts, String friday
+  ) {
+    this(store, guard, audit, hosts, privateHosts, friday, "");
   }
 
   /** Hand-wired construction (tests): no audit bean, so approval audit is skipped. */
@@ -239,7 +253,15 @@ public class ApprovedHosts {
     if (!localFriday) {
       String host = root.getHost() == null ? "" : root.getHost().toLowerCase(Locale.ROOT);
       if (host.isBlank()) throw new IllegalArgumentException("Invalid base URL");
-      if (privateApproved(host) || looksPrivate(root)) {
+      if (usesJiraSharedAddressRoute(config, root)) {
+        try {
+          for (var address : InetAddress.getAllByName(root.getHost())) {
+            checkJiraAddress(address);
+          }
+        } catch (UnknownHostException e) {
+          throw new IllegalArgumentException("Host cannot be resolved");
+        }
+      } else if (privateApproved(host) || looksPrivate(root)) {
         // Private target: allowed ONLY with an explicit approval (bootstrap
         // list or the admin-only audited action). ADR-01: connecting or
         // saving a connector never approves its host, and refresh() never
@@ -280,6 +302,29 @@ public class ApprovedHosts {
     String host = root.getHost() == null ? "" : root.getHost().toLowerCase(Locale.ROOT);
     if (privateApproved(host) && isPrivateUnicast(address)) return;
     guard.check(address);
+  }
+
+  void checkConnectorPeer(ObjectNode config, InetAddress address) {
+    String base = config.path("baseUrl").asText();
+    if (usesJiraSharedAddressRoute(config, URI.create(base))) {
+      checkJiraAddress(address);
+    } else {
+      checkConnectedAddress(base, address);
+    }
+  }
+
+  private boolean usesJiraSharedAddressRoute(ObjectNode config, URI root) {
+    return config.path("provider").asText().equals("jira")
+      && config.path("authType").asText().equals("JIRA_TOKEN")
+      && !config.path("jiraDeployment").asText().equals("data-center")
+      && "https".equalsIgnoreCase(root.getScheme())
+      && (root.getPort() == -1 || root.getPort() == 443)
+      && root.getHost() != null
+      && jiraSharedAddressHosts.contains(root.getHost().toLowerCase(Locale.ROOT));
+  }
+
+  private void checkJiraAddress(InetAddress address) {
+    if (!NetworkGuard.isSharedAddress(address)) guard.check(address);
   }
 
   public void enforce(String url, ObjectNode connection) {

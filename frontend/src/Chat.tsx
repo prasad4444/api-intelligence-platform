@@ -557,20 +557,6 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
       return next;
     });
   }
-  async function copyMessage(content: string) {
-    try { await navigator.clipboard.writeText(content); } catch { setError("Copy is unavailable in this browser context."); }
-  }
-  function exportConversation() {
-    if (!conversation) return;
-    const transcript = messages.map(message => "[" + message.role + "] " + message.content).join("\n\n");
-    const blob = new Blob([transcript], { type: "text/markdown" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = (conversation.title || "developer-platform-chat") + ".md";
-    anchor.click();
-    URL.revokeObjectURL(url);
-  }
   const jiraConnections = connections.filter(item => item.provider === "jira");
   const githubConnections = connections.filter(item => item.provider === "github");
   const grouped = providers.reduce<Record<string, ChatProvider[]>>((all, item) => {
@@ -613,7 +599,7 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
                 {item.title || "New chat"}
               </button>
             )}
-            <button aria-label="Pin" title="Pin conversation" onClick={() => void togglePin(item)}>{item.pinned ? <PinOff size={13} /> : <Pin size={13} />}</button>
+            <button aria-label="Pin" title="Pin conversation" onClick={() => void togglePin(item.id)}>{pinnedIds.includes(item.id) ? <PinOff size={13} /> : <Pin size={13} />}</button>
           <button aria-label="Rename" title="Rename conversation" onClick={() => { setRenaming(item.id); setRenameText(item.title || ""); }}><Pencil size={13} /></button>
             <button aria-label="Delete" title="Delete conversation" onClick={() => void remove(item.id)}><Trash2 size={13} /></button>
           </div>
@@ -705,7 +691,6 @@ export function ChatPanel({ spec, variant = "full", onClose, onExpand }: {
             return (
               <div key={message.id} className={"chat-message " + message.role}>
                 <div className="chat-bubble">
-                  {message.role === "assistant" && <button type="button" className="chat-copy" aria-label="Copy response" title="Copy response" onClick={() => void copyMessage(message.content)}><Copy size={13} /></button>}
                   {message.role === "assistant" ? <ChatMarkdown text={message.content} /> : message.content}
                   {meta.task && <div className="chat-task-card">
                     {taskToneIcon(meta.task.status)}

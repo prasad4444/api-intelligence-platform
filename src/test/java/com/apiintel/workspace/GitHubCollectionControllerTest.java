@@ -32,7 +32,7 @@ class GitHubCollectionControllerTest {
     String endpoint = "/repos/org/server/contents/src/Orders%20Controller.java?ref=release%2Fdemo";
     when(integrations.call(config, "GET", endpoint, null, "alice")).thenReturn(
         JsonNodeFactory.instance.objectNode().put("type", "file").put("encoding", "base64").put("content", content));
-    var controller = new GitHubCollectionController(integrations, new SpecService(mock(RecordStore.class)));
+    var controller = new GitHubCollectionController(integrations, new SpecService(mock(RecordStore.class)), mock(LocalGitRepository.class));
 
     var result = controller.collection(
         new GitHubCollectionController.Source("gh", "org/server", "release/demo", "src/Orders Controller.java"),
@@ -51,7 +51,7 @@ class GitHubCollectionControllerTest {
   @Test
   void traversalAndOtherProvidersAreRejectedBeforeAnyOutboundCall() {
     var integrations = mock(IntegrationService.class);
-    var controller = new GitHubCollectionController(integrations, mock(SpecService.class));
+    var controller = new GitHubCollectionController(integrations, mock(SpecService.class), mock(LocalGitRepository.class));
 
     assertThrows(IllegalArgumentException.class, () -> controller.collection(
         new GitHubCollectionController.Source("gh", "org/server", "", "src/../config.yaml"), () -> "alice"));

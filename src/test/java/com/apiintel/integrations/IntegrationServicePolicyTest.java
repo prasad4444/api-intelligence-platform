@@ -12,6 +12,7 @@ import com.apiintel.security.Vault;
 import com.apiintel.store.RecordStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.InetAddress;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -74,6 +75,31 @@ class IntegrationServicePolicyTest {
 
   private static PolicyService modes(String modes) {
     return new PolicyService(new PolicyProperties(modes));
+  }
+
+  @Test
+  void sharedAddressRouteIsLimitedToConfiguredJiraCloudTokenConnector() throws Exception {
+    String host = "example.atlassian.net";
+    String base = "https://" + host;
+    var jira = connector("jira", base).put("authType", "JIRA_TOKEN").put("jiraDeployment", "cloud");
+    var approved = new ApprovedHosts(store, new NetworkGuard(), null, "", "", "", host);
+    var disabled = new ApprovedHosts(store, new NetworkGuard(), "", "", "");
+    var shared = InetAddress.getByName("100.127.168.159");
+    var metadata = InetAddress.getByName("169.254.169.254");
+
+    assertDoesNotThrow(() -> approved.checkConnectorPeer(jira, shared));
+    assertDoesNotThrow(() -> approved.checkConnectorPeer(jira.deepCopy().put("baseUrl", base + ":443"), shared));
+    assertThrows(IllegalArgumentException.class, () -> disabled.checkConnectorPeer(jira, shared));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectorPeer(jira, metadata));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectedAddress(base, shared));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectorPeer(jira.deepCopy().put("baseUrl", base + ":8443"), shared));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectorPeer(jira.deepCopy().put("baseUrl", "http://" + host), shared));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectorPeer(jira.deepCopy().put("baseUrl", "https://other.atlassian.net"), shared));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectorPeer(jira.deepCopy().put("provider", "custom"), shared));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectorPeer(jira.deepCopy().put("authType", "BASIC"), shared));
+    assertThrows(IllegalArgumentException.class, () -> approved.checkConnectorPeer(jira.deepCopy().put("jiraDeployment", "data-center"), shared));
+    assertThrows(IllegalArgumentException.class,
+      () -> new ApprovedHosts(store, new NetworkGuard(), null, "", "", "", "*.atlassian.net"));
   }
 
   @Test

@@ -146,12 +146,12 @@ public class ConnectionService {
   private ObjectNode connectBody(ObjectNode input, String username, String auditAction) {
     var owner = users.requireUsername(username);
     String ownerId = String.valueOf(owner.get("id"));
-    String provider = input.path("provider").asText();
+    ObjectNode connection = input.hasNonNull("id")
+      ? getOwned(input.path("id").asText(), username)
+      : null;
+    String provider = connection == null ? input.path("provider").asText() : connection.path("provider").asText();
     if (!PROVIDERS.contains(provider)) throw new IllegalArgumentException("Unsupported provider");
-    ObjectNode connection;
-    if (input.hasNonNull("id")) {
-      connection = getOwned(input.path("id").asText(), username);
-    } else {
+    if (connection == null) {
       // Dedupe: the Connect form posts no id, which used to insert one row
       // per submit (three duplicate "My Jira" / "Github" rows). When a
       // connection already exists for this owner + provider + site, update

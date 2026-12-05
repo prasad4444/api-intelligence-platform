@@ -30,7 +30,6 @@ public class NetworkGuard {
     boolean special =
       b.length == 4 &&
       ((b[0] & 255) == 0 ||
-        ((b[0] & 255) == 100 && (b[1] & 255) >= 64 && (b[1] & 255) <= 127) ||
         (b[0] & 255) >= 224 ||
         ((b[0] & 255) == 198 && ((b[1] & 255) == 18 || (b[1] & 255) == 19)));
     boolean v6 =
@@ -42,10 +41,16 @@ public class NetworkGuard {
       a.isLinkLocalAddress() ||
       a.isSiteLocalAddress() ||
       a.isMulticastAddress() ||
+      isSharedAddress(a) ||
       special ||
       v6
     ) throw new IllegalArgumentException(
       "Private, local and reserved network targets are blocked"
     );
+  }
+
+  public static boolean isSharedAddress(InetAddress address) {
+    byte[] bytes = address.getAddress();
+    return bytes.length == 4 && bytes[0] == 100 && (bytes[1] & 0xc0) == 0x40;
   }
 }

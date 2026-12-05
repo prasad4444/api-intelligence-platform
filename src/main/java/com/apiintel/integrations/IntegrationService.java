@@ -248,8 +248,8 @@ public class IntegrationService {
       .followRedirect(false)
       .responseTimeout(Duration.ofSeconds(30))
       .doOnConnected(x -> {
-        if (!local) approved.checkConnectedAddress(
-          c.path("baseUrl").asText(),
+        if (!local) approved.checkConnectorPeer(
+          c,
           ((InetSocketAddress) x.channel().remoteAddress()).getAddress()
         );
       });
