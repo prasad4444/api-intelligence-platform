@@ -18,9 +18,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class NetworkDiagnosticsController {
 
   private final NetworkDiagnosticsService diagnostics;
+  private final com.apiintel.store.StorageMode storage;
 
-  public NetworkDiagnosticsController(NetworkDiagnosticsService diagnostics) {
+  public NetworkDiagnosticsController(NetworkDiagnosticsService diagnostics,
+      com.apiintel.store.StorageMode storage) {
     this.diagnostics = diagnostics;
+    this.storage = storage;
+  }
+
+  /** Active persistence backend without connection details (§F-storage). */
+  @GetMapping("/storage")
+  public ObjectNode storage() {
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    var out = mapper.createObjectNode();
+    out.put("backend", storage.mode());
+    out.put("restartRequiredToSwitch", true);
+    return out;
   }
 
   @GetMapping("/network")
