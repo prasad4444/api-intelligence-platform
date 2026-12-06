@@ -3791,3 +3791,19 @@ button.linkish:hover,
   margin: 10px 0;
   line-height: 1.4;
 }
+
+.log-view {
+  max-height: 320px;
+  overflow: auto;
+  background: var(--surface-2, #1114);
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.error-text {
+  color: var(--red, #c0392b);
+  font-size: 13px;
+}

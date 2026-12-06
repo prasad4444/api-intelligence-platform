@@ -81,6 +81,16 @@ The utility reads one regular file up to 256 KiB through GitHub's Contents API u
 
 Registered checkout records are owner-scoped. Administrators can access registered roots for support, while non-administrator registration and use must stay inside `REPOSITORY_LOCAL_ROOTS`. Generic record APIs cannot be used to alter checkout registrations. Fetch in legacy mode updates remote-tracking refs while preserving the checked-out branch and working files. The Java process must already have approved, noninteractive Git access for background fetches and pushes. If fetch fails, existing local and previously fetched branches remain available. Use **GitHub API** for pull requests, reviews, and approval-gated writes when the GitHub connection can reach its approved API endpoint.
 
+### Run tests against a repository branch
+
+1. Open **Test Library**, select one or more cases, and use **Run against branch** inside the Cases tab.
+2. Choose a registered **Local Git checkout** and branch. The platform resolves the branch to an immutable commit SHA before the run is accepted; the checkout is never modified. GitHub repository sources are planned for a later phase.
+3. Select **Queue run**. Submission is idempotent per browser action, so a retried click does not duplicate the run. Runs are durable: they survive application restarts, are claimed atomically by one worker, and carry a bounded timeout. Each developer can have at most two active runs (`BRANCH_RUN_MAX_ACTIVE_PER_USER`).
+4. Follow the run through queued, building, starting, running, and terminal states. **Cancel** stops a queued run immediately and asks a running execution to stop at the next case boundary.
+5. Open **Details** for per-case results with expected and observed statuses and the redacted, paginated log. A test failure (wrong status or body) is shown distinctly from build, startup, configuration, and infrastructure failures.
+
+Direct API execution runs the cases against the configured base URL without building the repository. Build profiles with explicit build, start, and health-check commands materialize the resolved commit in an isolated temporary clone — never in the developer's checkout — run the service in that isolated workspace, and clean up afterwards. Commands execute as the application process identity; kernel-level isolation, bounded resources, and restricted egress are planned with the Kubernetes Job executor phase. Environment variable values and authorization headers are redacted from logs. Run records, results, and logs are owner-scoped; other developers cannot see or cancel your runs.
+
 ### Jira Cloud with an API token
 
 1. Create an Atlassian API token for your account and confirm it can access the Jira site. Use the site base for the unscoped-token setup or the applicable Atlassian API gateway URL for a scoped token.
