@@ -830,11 +830,11 @@ const toggleFavorite
             <Activity size={18} />
           </span>
           <span>
-            API Intelligence<small>ENGINEERING WORKSPACE</small>
+            Developer Platform<small>ENGINEERING WORKSPACE</small>
           </span>
         </a>
         <div className="workspace-pill">
-          <span className="avatar">AI</span>
+          <span className="avatar">DP</span>
           <div>
             Platform workspace<small>Local · persistent database</small>
           </div>
@@ -1281,7 +1281,7 @@ const toggleFavorite
         jobsLabel="Ready"
         onOpenAssistant={openAssistant}
         assistantOpen={aiMode !== "closed"}
-        version="API Intelligence Platform · v1.0"
+        version="Developer Platform · v1.0"
       />
       <AIAssistant
         mode={aiMode}

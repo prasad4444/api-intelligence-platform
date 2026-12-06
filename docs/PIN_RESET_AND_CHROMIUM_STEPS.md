@@ -1,4 +1,4 @@
-# API Intelligence Platform — PIN Reset + Chromium: Steps to Follow
+# Developer Platform — PIN Reset + Chromium: Steps to Follow
 
 Repo: `prasad4444/api-intelligence-platform` (Spring Boot 3 / Java 17). Branch: `feat/pin-password-reset`.
 
