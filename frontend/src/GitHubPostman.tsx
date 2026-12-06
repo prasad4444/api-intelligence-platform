@@ -4,6 +4,7 @@ import { Field, Panel } from "./components";
 import GitHubApiDiagrams from "./GitHubApiDiagrams";
 import LocalCheckoutSelector from "./LocalCheckoutSelector";
 import { RepositorySourceSelector } from "./RepositorySourceSelector";
+import GitHubDiscoveryPicker from "./GitHubDiscoveryPicker";
 
 const branchPageSize = 100;
 const repositoryPattern = /^[a-zA-Z0-9-]+\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/;
@@ -116,6 +117,12 @@ export default function GitHubPostman({ connections, onConnect, allowLocal, allo
           }
         }}>
           <fieldset disabled={busy || loadingBranches}>
+            {!local && selected && (
+              <GitHubDiscoveryPicker connectionId={selected.id} repository={repository} branch={branch}
+                disabled={busy || loadingBranches}
+                onRepository={repo => { setRepository(repo); setBranch(""); setRef(""); }}
+                onBranch={name => { setBranch(name); setRef(""); }} />
+            )}
             <div className="two-cols">
               {local ? (localRootId ? <div /> : <Field label="Local Git branch">
                 <select value={localBranch} onChange={event => setLocalBranch(event.target.value)}>
