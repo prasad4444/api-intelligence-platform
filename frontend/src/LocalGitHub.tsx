@@ -19,10 +19,13 @@ type BrowseResult = {
   history: { sha: string; date: string; subject: string }[];
 };
 
-export function LocalGitHub({ repository, refresh, refreshing }: {
+export function LocalGitHub({ repository, refresh, refreshing, rootId, branch: controlledBranch, onBranchChange }: {
   repository?: LocalRepository;
-  refresh: () => void;
+  refresh?: () => void;
   refreshing: boolean;
+  rootId?: string;
+  branch?: string;
+  onBranchChange?: (branch: string) => void;
 }) {
   const [branch, setBranch] = useState("");
   const [revision, setRevision] = useState(0);
@@ -32,8 +35,10 @@ export function LocalGitHub({ repository, refresh, refreshing }: {
   const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [collection, setCollection] = useState<Row>();
-  const selectedBranch = repository?.branches.some(item => item.ref === branch) ? branch
-    : repository?.branches.find(item => item.ref.startsWith("refs/remotes/origin/"))?.ref ?? repository?.branches[0]?.ref ?? "";
+  const selectedBranch = onBranchChange
+    ? controlledBranch ?? ""
+    : repository?.branches.some(item => item.ref === branch) ? branch
+      : repository?.branches.find(item => item.ref.startsWith("refs/remotes/origin/"))?.ref ?? repository?.branches[0]?.ref ?? "";
   const visible = view?.branch === selectedBranch && view.path === path ? view.result : undefined;
 
   useEffect(() => {
@@ -42,7 +47,7 @@ export function LocalGitHub({ repository, refresh, refreshing }: {
     setView(undefined);
     setError("");
     void request("/utilities/local-git/browse", {
-      method: "POST", signal: abort.signal, body: JSON.stringify({ ref: selectedBranch, path }),
+      method: "POST", signal: abort.signal, body: JSON.stringify({ rootId, ref: selectedBranch, path }),
     }).then(result => {
       if (!abort.signal.aborted) setView({ branch: selectedBranch, path, result });
     }).catch(failure => {
@@ -73,16 +78,17 @@ export function LocalGitHub({ repository, refresh, refreshing }: {
         <div className="toolbar">
           <Field label="Branch">
             <select aria-label="Local repository branch" value={selectedBranch} disabled={exporting} onChange={event => {
-              setBranch(event.target.value);
+              if (onBranchChange) onBranchChange(event.target.value);
+              else setBranch(event.target.value);
               navigate("");
             }}>
               {repository.branches.length === 0 && <option value="">No branches available</option>}
               {repository.branches.map(item => <option key={item.ref} value={item.ref}>{item.label}</option>)}
             </select>
           </Field>
-          <button disabled={refreshing || exporting} onClick={() => { setRevision(value => value + 1); setCollection(undefined); refresh(); }}>
+          {refresh && <button disabled={refreshing || exporting} onClick={() => { setRevision(value => value + 1); setCollection(undefined); refresh(); }}>
             <RefreshCw size={14} /> Refresh branches
-          </button>
+          </button>}
           {visible && <Badge><GitBranch size={13} /> {visible.commit.slice(0, 12)}</Badge>}
         </div>
         <p className="muted">{repository.fetch.error ?? (repository.fetch.lastSuccess
@@ -115,7 +121,7 @@ export function LocalGitHub({ repository, refresh, refreshing }: {
               setExporting(true);
               setExportError("");
               try {
-                setCollection(await post("/utilities/local-git/postman", { ref: selectedBranch, path, expectedCommit: visible.commit }));
+                setCollection(await post("/utilities/local-git/postman", { rootId, ref: selectedBranch, path, expectedCommit: visible.commit }));
               } catch (failure) {
                 setExportError(failure instanceof Error ? failure.message : String(failure));
               } finally {

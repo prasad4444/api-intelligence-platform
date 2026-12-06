@@ -3734,3 +3734,60 @@ button.linkish:hover,
   border-radius: 8px;
   background: white;
 }
+
+.local-checkout-selector details {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle, transparent);
+}
+
+.local-checkout-selector summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.discovery-results ul,
+.git-change-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.discovery-results li,
+.git-change-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.discovery-results li code,
+.git-change-list li code {
+  overflow-wrap: anywhere;
+}
+
+.git-status-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 14px;
+  margin: 10px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.git-status-grid span:nth-child(odd) {
+  color: var(--text-muted);
+}
+
+.review-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 10px 0;
+  line-height: 1.4;
+}

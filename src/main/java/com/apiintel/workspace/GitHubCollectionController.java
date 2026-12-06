@@ -25,11 +25,14 @@ public class GitHubCollectionController {
   private final IntegrationService integrations;
   private final SpecService specs;
   private final LocalGitRepository localGit;
+  private final LocalCheckoutRepositoryAccessService localAccess;
 
-  public GitHubCollectionController(IntegrationService integrations, SpecService specs, LocalGitRepository localGit) {
+  public GitHubCollectionController(IntegrationService integrations, SpecService specs, LocalGitRepository localGit,
+      LocalCheckoutRepositoryAccessService localAccess) {
     this.integrations = integrations;
     this.specs = specs;
     this.localGit = localGit;
+    this.localAccess = localAccess;
   }
 
   public record Source(String connectionId, String repository, String ref, String path) {}
@@ -70,9 +73,12 @@ public class GitHubCollectionController {
     return generate(path, spring, source);
   }
 
-  public record LocalSource(String ref, String path, String expectedCommit) {
+  public record LocalSource(String ref, String path, String expectedCommit, String rootId) {
     public LocalSource(String ref, String path) {
-      this(ref, path, null);
+      this(ref, path, null, null);
+    }
+    public LocalSource(String ref, String path, String expectedCommit) {
+      this(ref, path, expectedCommit, null);
     }
   }
 
@@ -83,21 +89,43 @@ public class GitHubCollectionController {
   }
 
   @PostMapping("/local-git/postman")
-  @PreAuthorize("hasRole('ADMIN')")
-  public ObjectNode localCollection(@RequestBody LocalSource input) {
+  @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
+  public ObjectNode localCollection(@RequestBody LocalSource input, Principal principal) {
     String path = input.path() == null ? "" : input.path();
     String ref = clean(input.ref());
     boolean spring = validateSource(path, ref);
-    return generate(path, spring, localGit.read(ref, path, MAX_FILE_BYTES, input.expectedCommit()));
+    String source = clean(input.rootId()).isEmpty()
+        ? readConfiguredRootAsAdmin(ref, path, input.expectedCommit(), principal)
+        : localAccess.read(input.rootId(), ref, path, MAX_FILE_BYTES, input.expectedCommit(), principal);
+    return generate(path, spring, source);
   }
 
   @PostMapping("/local-git/browse")
-  @PreAuthorize("hasRole('ADMIN')")
-  public LocalGitRepository.Browse browseLocal(@RequestBody LocalSource input) {
+  @PreAuthorize("hasAnyRole('ADMIN','DEVELOPER','TESTER')")
+  public LocalGitRepository.Browse browseLocal(@RequestBody LocalSource input, Principal principal) {
     String path = input.path() == null ? "" : input.path();
     String ref = clean(input.ref());
     validatePath(path, ref);
+    return clean(input.rootId()).isEmpty()
+        ? browseConfiguredRootAsAdmin(ref, path, principal)
+        : localAccess.browse(input.rootId(), ref, path, MAX_FILE_BYTES, principal);
+  }
+
+  private String readConfiguredRootAsAdmin(String ref, String path, String expectedCommit, Principal principal) {
+    requireAdmin(principal);
+    return localGit.read(ref, path, MAX_FILE_BYTES, expectedCommit);
+  }
+
+  private LocalGitRepository.Browse browseConfiguredRootAsAdmin(String ref, String path, Principal principal) {
+    requireAdmin(principal);
     return localGit.browse(ref, path, MAX_FILE_BYTES);
+  }
+
+  private static void requireAdmin(Principal principal) {
+    boolean admin = principal instanceof org.springframework.security.core.Authentication auth
+        && auth.getAuthorities().stream().anyMatch(item -> item.getAuthority().equals("ROLE_ADMIN"));
+    if (!admin) throw new org.springframework.web.server.ResponseStatusException(
+        org.springframework.http.HttpStatus.FORBIDDEN, "The server-configured checkout requires an administrator");
   }
 
   private static boolean validateSource(String path, String ref) {

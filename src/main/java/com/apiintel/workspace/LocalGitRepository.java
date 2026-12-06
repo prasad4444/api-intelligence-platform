@@ -16,7 +16,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service
-class LocalGitRepository {
+public class LocalGitRepository {
   private final String directory;
   private final boolean automaticFetch;
   private final java.util.concurrent.ExecutorService fetcher = Executors.newSingleThreadExecutor(task -> {
@@ -27,40 +27,46 @@ class LocalGitRepository {
   private boolean fetching;
   private volatile FetchStatus fetchStatus = new FetchStatus(null, null);
 
-  record Branch(String ref, String label) {}
-  record FetchStatus(Instant lastSuccess, String error) {}
-  record Repository(boolean configured, boolean automaticFetch, FetchStatus fetch, List<Branch> branches) {}
+  public record Branch(String ref, String label) {}
+  public record FetchStatus(Instant lastSuccess, String error) {}
+  public record Repository(boolean configured, boolean automaticFetch, FetchStatus fetch, List<Branch> branches) {}
 
-  LocalGitRepository(
+  public LocalGitRepository(
       @Value("${GITHUB_LOCAL_REPOSITORY:}") String directory,
       @Value("${GITHUB_LOCAL_AUTO_FETCH:true}") boolean automaticFetch) {
     this.directory = directory.strip();
     this.automaticFetch = automaticFetch;
   }
 
-  Repository repository() {
+  public Repository repository() {
     if (directory.isEmpty()) return new Repository(false, automaticFetch, fetchStatus, List.of());
     Path root = root();
-    var branches = text(root, 256 * 1024, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
+    return new Repository(true, automaticFetch, fetchStatus, branches(root));
+  }
+
+  public List<Branch> branches(Path root) {
+    return text(root, 256 * 1024, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
         .lines().filter(ref -> !ref.equals("refs/remotes/origin/HEAD"))
         .map(ref -> new Branch(ref, ref.startsWith("refs/heads/")
             ? ref.substring("refs/heads/".length()) + " (local)"
             : ref.substring("refs/remotes/".length())))
         .toList();
-    return new Repository(true, automaticFetch, fetchStatus, branches);
   }
 
-  record Entry(String name, String path, String type) {}
-  record Commit(String sha, String date, String subject) {}
-  record Browse(String commit, String path, List<Entry> entries, String content, List<Commit> history) {}
+  public record Entry(String name, String path, String type) {}
+  public record Commit(String sha, String date, String subject) {}
+  public record Browse(String commit, String path, List<Entry> entries, String content, List<Commit> history) {}
   private record TreeEntry(String mode, String type, String object, String name) {
     boolean regularFile() {
       return type.equals("blob") && Set.of("100644", "100755").contains(mode);
     }
   }
 
-  Browse browse(String ref, String path, int maxBytes) {
-    Path root = root();
+  public Browse browse(String ref, String path, int maxBytes) {
+    return browse(root(), ref, path, maxBytes);
+  }
+
+  public Browse browse(Path root, String ref, String path, int maxBytes) {
     String commit = resolveBranch(root, ref);
     TreeEntry entry = path.isEmpty() ? null : findEntry(root, commit, path);
     List<Entry> entries = List.of();
@@ -83,13 +89,20 @@ class LocalGitRepository {
     return new Browse(commit, path, entries, content, history);
   }
 
-  String read(String ref, String path, int maxBytes, String expectedCommit) {
-    Path root = root();
+  public String read(String ref, String path, int maxBytes, String expectedCommit) {
+    return read(root(), ref, path, maxBytes, expectedCommit);
+  }
+
+  public String read(Path root, String ref, String path, int maxBytes, String expectedCommit) {
     String commit = resolveBranch(root, ref);
     if (expectedCommit != null && !expectedCommit.equals(commit)) {
       throw new IllegalArgumentException("The branch moved. Refresh the file before generating exports");
     }
     return readBlob(root, findEntry(root, commit, path), maxBytes);
+  }
+
+  public String resolve(Path root, String ref) {
+    return resolveBranch(root, ref);
   }
 
   private static String resolveBranch(Path root, String ref) {
@@ -148,7 +161,7 @@ class LocalGitRepository {
   }
 
   @PreDestroy
-  void shutdown() {
+  public void shutdown() {
     fetcher.shutdownNow();
   }
 
