@@ -91,6 +91,16 @@ Registered checkout records are owner-scoped. Administrators can access register
 
 Direct API execution runs the cases against the configured base URL without building the repository. Build profiles with explicit build, start, and health-check commands materialize the resolved commit in an isolated temporary clone — never in the developer's checkout — run the service in that isolated workspace, and clean up afterwards. Commands execute as the application process identity; kernel-level isolation, bounded resources, and restricted egress are planned with the Kubernetes Job executor phase. Environment variable values and authorization headers are redacted from logs. Run records, results, and logs are owner-scoped; other developers cannot see or cancel your runs.
 
+### GitHub organization, repository, and branch discovery
+
+1. Connect GitHub in **Connection Studio** first. Discovery then walks **organization → repository → branch** in the GitHub export workflow using only your own connection grant. Visibility never exceeds what your account can access; manually entered repositories are validated server-side through the same grant.
+2. Discovery results are cached briefly per connection, user, and organization. Reconnecting, disconnecting, or revoking access invalidates cached discovery; a revoked token evicts it on the next provider call.
+3. Failure states are distinct: pending organization single sign-on authorization, expired credentials (reconnect in Connection Studio), insufficient permissions, and an unreachable enterprise host.
+
+### Pull request verification preview
+
+**POST /api/tests/pr-verification/preview** compares a pull request head with its base revision, lists changed files, and suggests linked test cases. Every suggestion includes its reason (the changed file matching the case operation) so reviewers can adjust the selection before running. Results are tied to the exact head SHA; **POST /api/tests/pr-verification/stale** reports whether new commits have made a prior result stale. Executing the suggested selection uses **Run against branch** on a checkout containing the head commit.
+
 ### Jira Cloud with an API token
 
 1. Create an Atlassian API token for your account and confirm it can access the Jira site. Use the site base for the unscoped-token setup or the applicable Atlassian API gateway URL for a scoped token.
