@@ -27,6 +27,7 @@ public class KubernetesJobSubmitter {
   private final String serviceAccountToken;
   private final HttpClient http;
 
+  @org.springframework.beans.factory.annotation.Autowired
   public KubernetesJobSubmitter(
       @Value("${BRANCH_RUN_K8S_API:https://kubernetes.default.svc}") String apiBase,
       @Value("${BRANCH_RUN_K8S_NAMESPACE:default}") String namespace,
