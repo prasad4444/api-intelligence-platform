@@ -2,6 +2,8 @@ import { useState } from "react";
 import { download, post, pretty, request, type Row } from "./api";
 import { Field, Panel } from "./components";
 import GitHubApiDiagrams from "./GitHubApiDiagrams";
+import LocalCheckoutSelector from "./LocalCheckoutSelector";
+import { RepositorySourceSelector } from "./RepositorySourceSelector";
 
 const branchPageSize = 100;
 const repositoryPattern = /^[a-zA-Z0-9-]+\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/;
@@ -13,13 +15,15 @@ type LocalRepository = {
   fetch: { lastSuccess?: string; error?: string };
 };
 
-export default function GitHubPostman({ connections, onConnect, allowLocal }: {
+export default function GitHubPostman({ connections, onConnect, allowLocal, allowServerLocal = false }: {
   connections: Row[];
   allowLocal: boolean;
+  allowServerLocal?: boolean;
   onConnect: () => void;
 }) {
   const [source, setSource] = useState("github");
   const [localRepository, setLocalRepository] = useState<LocalRepository>();
+  const [localRootId, setLocalRootId] = useState("");
   const [localBranch, setLocalBranch] = useState("");
   const local = source === "local" && allowLocal;
   const [connectionId, setConnectionId] = useState("");
@@ -37,7 +41,7 @@ export default function GitHubPostman({ connections, onConnect, allowLocal }: {
   const branches = branchList?.key === repositoryKey ? branchList : undefined;
   const activeRef = ref.trim() || (branches?.names.includes(branch) ? branch : "");
   const canGenerate = local ? Boolean(localBranch) : repositoryPattern.test(repository.trim());
-  const sourceKey = JSON.stringify([source, local ? localBranch : repositoryKey, local ? "" : activeRef, path]);
+  const sourceKey = JSON.stringify([source, local ? [localRootId, localBranch] : repositoryKey, local ? "" : activeRef, path]);
   const generated = result?.key === sourceKey ? result : undefined;
 
   async function loadLocalRepository() {
@@ -82,17 +86,16 @@ export default function GitHubPostman({ connections, onConnect, allowLocal }: {
   return (
     <Panel title="GitHub to Postman and diagrams">
       <p className="muted">Generate a Postman collection, flowchart, and sequence diagram from an OpenAPI 3 file or Spring MVC controller.</p>
-      {allowLocal && <Field label="Source">
-        <select value={source} disabled={busy || loadingBranches} onChange={event => {
-          setSource(event.target.value);
+      {allowLocal && <RepositorySourceSelector value={local ? "local" : "github"} disabled={busy || loadingBranches}
+        onChange={mode => {
+          setSource(mode);
           setError("");
-          if (event.target.value === "local") void loadLocalRepository();
-        }}>
-          <option value="github">GitHub API</option>
-          <option value="local">Local Git checkout</option>
-        </select>
-      </Field>}
-      {local && localRepository && !localRepository.configured &&
+          if (mode === "local" && allowServerLocal) void loadLocalRepository();
+        }} />}
+      {local && <LocalCheckoutSelector rootId={localRootId} branch={localBranch} disabled={busy || loadingBranches}
+        allowServerCheckout={allowServerLocal}
+        onChange={selection => { setLocalRootId(selection.rootId); setLocalBranch(selection.branch); }} />}
+      {local && !localRootId && localRepository && !localRepository.configured &&
         <p>Set GITHUB_LOCAL_REPOSITORY to the approved checkout root in the IntelliJ run configuration and restart.</p>}
       {(local || selected) ? (
         <form onSubmit={async event => {
@@ -102,7 +105,7 @@ export default function GitHubPostman({ connections, onConnect, allowLocal }: {
           setResult(undefined);
           try {
             const collection = local
-              ? await post("/utilities/local-git/postman", { ref: localBranch, path })
+              ? await post("/utilities/local-git/postman", { rootId: localRootId || undefined, ref: localBranch, path })
               : await post("/utilities/github-postman", { connectionId: selected?.id, repository, ref: activeRef, path });
             const name = String(collection.info?.name || "github").replace(/[^a-zA-Z0-9_.-]+/g, "-");
             setResult({ key: sourceKey, collection, name });
@@ -114,12 +117,12 @@ export default function GitHubPostman({ connections, onConnect, allowLocal }: {
         }}>
           <fieldset disabled={busy || loadingBranches}>
             <div className="two-cols">
-              {local ? <Field label="Local Git branch">
+              {local ? (localRootId ? <div /> : <Field label="Local Git branch">
                 <select value={localBranch} onChange={event => setLocalBranch(event.target.value)}>
                   <option value="">Choose a branch</option>
                   {localRepository?.branches.map(item => <option key={item.ref} value={item.ref}>{item.label}</option>)}
                 </select>
-              </Field> : <>
+              </Field>) : <>
               <Field label="GitHub connection">
                 <select value={selected?.id ?? ""} onChange={event => { setConnectionId(event.target.value); setBranch(""); setRef(""); }}>
                   {connections.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
@@ -143,7 +146,7 @@ export default function GitHubPostman({ connections, onConnect, allowLocal }: {
               </Field>
             </div>
             <div className="toolbar">
-              {local ? <button type="button" onClick={() => void loadLocalRepository()}>Refresh local branches</button> : <>
+              {local ? (!localRootId && allowServerLocal ? <button type="button" onClick={() => void loadLocalRepository()}>Refresh server checkout branches</button> : null) : <>
               <button type="button" disabled={!repositoryPattern.test(repository.trim())} onClick={() => void loadBranches(1)}>
                 {loadingBranches ? "Loading branches…" : "Load branches"}
               </button>
@@ -158,7 +161,7 @@ export default function GitHubPostman({ connections, onConnect, allowLocal }: {
           </fieldset>
         </form>
       ) : <button onClick={onConnect}>Connect GitHub</button>}
-      {local && localRepository?.configured && <p role="status">
+      {local && !localRootId && localRepository?.configured && <p role="status">
         {localRepository.fetch.error ?? (localRepository.fetch.lastSuccess
           ? "Last fetch: " + new Date(localRepository.fetch.lastSuccess).toLocaleString()
           : localRepository.automaticFetch ? "Waiting for the first Git fetch." : "Automatic fetch is disabled.")}

@@ -59,11 +59,14 @@ class LocalGitRepositoryTest {
           () -> repository.read(feature, "Api.java", 4096, "older-commit"));
 
       var endpoint = new GitHubCollectionController(mock(IntegrationService.class),
-          new SpecService(mock(RecordStore.class)), repository);
-      var exported = endpoint.localCollection(new GitHubCollectionController.LocalSource(feature, "Api.java"));
+          new SpecService(mock(RecordStore.class)), repository, mock(LocalCheckoutRepositoryAccessService.class));
+    var admin = mock(org.springframework.security.core.Authentication.class);
+    org.mockito.Mockito.doReturn(java.util.List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+        .when(admin).getAuthorities();
+      var exported = endpoint.localCollection(new GitHubCollectionController.LocalSource(feature, "Api.java"), admin);
       assertEquals("{{baseUrl}}/new", exported.at("/item/0/request/url").asText());
       assertThrows(IllegalArgumentException.class, () -> endpoint.localCollection(
-          new GitHubCollectionController.LocalSource(feature, "../Api.java")));
+          new GitHubCollectionController.LocalSource(feature, "../Api.java"), admin));
     } finally {
       repository.shutdown();
     }

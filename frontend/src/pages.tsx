@@ -1,6 +1,9 @@
 import { UtilityBrowser } from "./UtilityBrowser";
 import AiTools from "./AiTools";
 import GitHubPostman from "./GitHubPostman";
+import { RepositorySourceSelector } from "./RepositorySourceSelector";
+import LocalCheckoutSelector from "./LocalCheckoutSelector";
+import LocalGitWritePanel from "./LocalGitWritePanel";
 import { LocalGitHub, type LocalRepository } from "./LocalGitHub";
 import { PersonalConnections, AdminUsers } from "./PersonalConnections";
 import { importAiCurl, exportAiCurl, importLiveAiCurl, type LiveAiCurlImport } from "./ai-curl";
@@ -2070,9 +2073,13 @@ function GitHubResultView({ result, onOpenPath }: { result: unknown; onOpenPath:
 }
 
 export function GitHubPage(props: PageProps) {
-  const allowLocal = props.roles?.includes("ROLE_ADMIN") ?? false;
+  const allowLocal = Boolean(props.roles?.some(role => ["ROLE_ADMIN", "ROLE_DEVELOPER", "ROLE_TESTER"].includes(role)));
+  const allowServerLocal = props.roles?.includes("ROLE_ADMIN") ?? false;
   const [mode, setMode] = useState<"local" | "api">();
   const [repository, setRepository] = useState<LocalRepository>();
+  const [localRootId, setLocalRootId] = useState("");
+  const [localBranch, setLocalBranch] = useState("");
+  const [registeredBranches, setRegisteredBranches] = useState<{ rootId: string; values: { ref: string; label: string }[] }>();
   const [refreshing, setRefreshing] = useState(false);
   const [localError, setLocalError] = useState("");
   async function refresh() {
@@ -2090,19 +2097,36 @@ export function GitHubPage(props: PageProps) {
     }
   }
   useEffect(() => {
-    if (allowLocal) void refresh();
-  }, [allowLocal]);
+    if (!allowLocal) return;
+    if (allowServerLocal) void refresh();
+    else setMode(current => current ?? "local");
+  }, [allowLocal, allowServerLocal]);
 
   const local = allowLocal && mode === "local";
+  const registeredRepository: LocalRepository | undefined = localRootId ? {
+    configured: true,
+    automaticFetch: false,
+    branches: registeredBranches?.rootId === localRootId ? registeredBranches.values : [],
+    fetch: {},
+  } : undefined;
   return <>
     <PageHeader eyebrow="Development · GitHub" title="GitHub"
       description="Browse committed files and history from a local checkout, or use a GitHub API connection." />
-    {allowLocal && <div className="toolbar" role="group" aria-label="GitHub source">
-      <button aria-pressed={local} onClick={() => setMode("local")}>Local Git checkout</button>
-      <button aria-pressed={!local} onClick={() => setMode("api")}>GitHub API</button>
-    </div>}
-    {local && localError && <p role="alert">{localError}</p>}
-    {local && <LocalGitHub repository={repository} refresh={() => void refresh()} refreshing={refreshing} />}
+    {allowLocal && <RepositorySourceSelector value={local ? "local" : "github"} onChange={mode => setMode(mode === "local" ? "local" : "api")} />}
+    {local && <LocalCheckoutSelector rootId={localRootId} branch={localBranch} allowServerCheckout={allowServerLocal}
+      onChange={selection => { setLocalRootId(selection.rootId); setLocalBranch(selection.branch); }}
+      onBranches={(rootId, values) => setRegisteredBranches({ rootId, values })} />}
+    {local && localError && !localRootId && <p role="alert">{localError}</p>}
+    {local && (localRootId
+      ? (registeredRepository?.branches.length
+        ? <>
+          <LocalGitHub repository={registeredRepository} refreshing={false} rootId={localRootId}
+            branch={localBranch} onBranchChange={setLocalBranch} />
+          <LocalGitWritePanel rootId={localRootId}
+            canWrite={Boolean(props.roles?.some(role => ["ROLE_ADMIN", "ROLE_DEVELOPER"].includes(role)))} />
+        </>
+        : <p className="muted">Loading registered checkout branches…</p>)
+      : <LocalGitHub repository={repository} refresh={() => void refresh()} refreshing={refreshing} />)}
     <div hidden={local || (allowLocal && mode === undefined)}>
       <GitHubApiPage {...props} />
     </div>
@@ -3202,7 +3226,7 @@ export function Utilities({ data, roles, setPage }: PageProps) {
   return (
     <>
       <PageHeader eyebrow="Dev Utilities" title="Utilities" description="Preview websites, format data, and generate API exports." />
-      <GitHubPostman allowLocal={roles?.includes("ROLE_ADMIN") ?? false} connections={githubConnections} onConnect={() => setPage("GitHub")} />
+      <GitHubPostman allowLocal={Boolean(roles?.some(role => ["ROLE_ADMIN", "ROLE_DEVELOPER", "ROLE_TESTER"].includes(role)))} allowServerLocal={roles?.includes("ROLE_ADMIN") ?? false} connections={githubConnections} onConnect={() => setPage("GitHub")} />
       <div className="utility-browser">
         <input aria-label="Search developer utilities" placeholder="Search utilities…" value={utilitySearch} onChange={event => setUtilitySearch(event.target.value)} />
         <div

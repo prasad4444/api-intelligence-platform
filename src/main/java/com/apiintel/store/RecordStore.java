@@ -48,6 +48,7 @@ public class RecordStore {
     "notify-destinations",
     "investigations",
     "connector-versions",
+    "repository-roots",
     "playbooks",
     "cost-limits",
     // Admin-approved private hosts (F-SEC-01 / ADR-01). Blocked from the
