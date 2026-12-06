@@ -4,7 +4,7 @@ import {
   MessageSquare, PlugZap, Send, Settings2, XCircle,
 } from "lucide-react";
 import { post, request, pretty, type Row } from "./api";
-import { Badge, Field, Panel, Skeleton } from "./components";
+import { Badge, Field, Panel, Skeleton, handleTablistKeyDown } from "./components";
 import { listOperations } from "./endpoint-model";
 import { supportsChat } from "./AiDraftReview";
 import { PersonalConnections } from "./PersonalConnections";
@@ -68,9 +68,14 @@ export default function AiTools({ data, spec, roles, renderEditor, reload, setPa
   const hasLiveConnection = (providerId: string) =>
     all.some(item => item.provider === providerId && item.state === "CONNECTED");
   return <section className="ai-tools" aria-label="AI Tools">
-    <div className="ai-provider-tabs" role="tablist" aria-label="AI workspace">
-      <button type="button" role="tab" aria-selected={mode === "chat"} onClick={() => setMode("chat")}><MessageSquare size={16} /> Chat</button>
-      <button type="button" role="tab" aria-selected={mode === "configure"} onClick={() => setMode("configure")}><Settings2 size={16} /> Configure &amp; test</button>
+    <div
+      className="ai-provider-tabs"
+      role="tablist"
+      aria-label="AI workspace"
+      onKeyDown={(event) => handleTablistKeyDown(event, ["chat", "configure"], mode, (id) => setMode(id as "chat" | "configure"))}
+    >
+      <button type="button" role="tab" aria-selected={mode === "chat"} tabIndex={mode === "chat" ? 0 : -1} onClick={() => setMode("chat")}><MessageSquare size={16} /> Chat</button>
+      <button type="button" role="tab" aria-selected={mode === "configure"} tabIndex={mode === "configure" ? 0 : -1} onClick={() => setMode("configure")}><Settings2 size={16} /> Configure &amp; test</button>
     </div>
     {mode === "chat" ? <>
       <PersonalConnections connections={personal} providerFilter={tab.id} onChange={() => void reload?.(["connections"])} setPage={setPage} />

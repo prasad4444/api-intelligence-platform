@@ -8,6 +8,7 @@ import java.security.Principal;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
@@ -48,6 +49,19 @@ public class PlatformController {
     out.put("id", profile.getOrDefault("id", ""));
     out.put("displayName", profile.getOrDefault("displayName", a.getName()));
     return out;
+  }
+
+  /**
+   * Silent session probe used by the browser shell on initial load. Unlike
+   * {@link #me}, this endpoint is intentionally public and returns no body
+   * when there is no authenticated platform session, avoiding an expected
+   * 401 network error in the browser console. It exposes no user data until
+   * a real non-anonymous authentication exists.
+   */
+  @GetMapping("/session")
+  public Map<String, Object> session(Authentication a) {
+    if (a == null || !a.isAuthenticated() || a instanceof AnonymousAuthenticationToken) return null;
+    return me(a);
   }
 
   /**

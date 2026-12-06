@@ -75,6 +75,7 @@ import {
   ErrorState,
   VirtualList,
   SearchField,
+  handleTablistKeyDown,
 } from "./components";
 import type { PageProps } from "./App";
 const initialSpec = `openapi: 3.0.3
@@ -1292,7 +1293,7 @@ export function Jira({ data, run, edit, reload, setPage }: PageProps) {
           style={{
             position: "fixed", top: 0, right: 0, bottom: 0, width: "min(480px, 100%)",
             background: "var(--panel)", borderLeft: "1px solid var(--border)",
-            boxShadow: "var(--shadow-md)", zIndex: 50, overflowY: "auto", padding: 20,
+            boxShadow: "var(--shadow-md)", zIndex: "var(--dp-z-modal)", overflowY: "auto", padding: 20,
           }}
         >
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
@@ -3009,6 +3010,8 @@ export function Utilities({ data, roles, setPage }: PageProps) {
   const visibleUtilityGroups = utilityGroups
     .map(([group, tools]) => [group, tools.filter(name => !utilityQuery || (group + " " + name).toLowerCase().includes(utilityQuery))] as const)
     .filter(([, tools]) => tools.length);
+  const visibleUtilityTools: string[] = visibleUtilityGroups.flatMap(([, tools]) => [...tools]);
+  const utilityFocusTool = visibleUtilityTools.includes(tool) ? tool : visibleUtilityTools[0] || tool;
   async function execute() {
     try {
       let result = "";
@@ -3202,22 +3205,32 @@ export function Utilities({ data, roles, setPage }: PageProps) {
       <GitHubPostman allowLocal={roles?.includes("ROLE_ADMIN") ?? false} connections={githubConnections} onConnect={() => setPage("GitHub")} />
       <div className="utility-browser">
         <input aria-label="Search developer utilities" placeholder="Search utilities…" value={utilitySearch} onChange={event => setUtilitySearch(event.target.value)} />
-        {visibleUtilityGroups.map(([group, tools]) => (
-          <section className="utility-group" key={group}>
-            <h3>{group}</h3>
-            <div className="utility-tabs">
-              {tools.map((t) => (
-                <button
-                  className={tool === t ? "selected" : ""}
-                  key={t}
-                  onClick={() => setTool(t)}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
+        <div
+          role="tablist"
+          aria-label="Developer utilities"
+          onKeyDown={(event) => handleTablistKeyDown(event, visibleUtilityTools, utilityFocusTool, setTool)}
+        >
+          {visibleUtilityGroups.map(([group, tools]) => (
+            <section className="utility-group" key={group} role="presentation">
+              <h3>{group}</h3>
+              <div className="utility-tabs" role="presentation">
+                {tools.map((t) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tool === t}
+                    tabIndex={utilityFocusTool === t ? 0 : -1}
+                    className={tool === t ? "selected" : ""}
+                    key={t}
+                    onClick={() => setTool(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
         {!visibleUtilityGroups.length && <div className="empty"><p>No utilities match this search.</p></div>}
       </div>
       <div hidden={tool !== "Browser"}><UtilityBrowser /></div>

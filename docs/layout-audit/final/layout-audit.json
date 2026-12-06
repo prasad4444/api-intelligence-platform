@@ -1,0 +1,5638 @@
+{
+  "generatedAt": "2026-12-06T05:02:22.681Z",
+  "baseURL": "http://127.0.0.1:8080",
+  "consoleErrors": [],
+  "interactions": {
+    "mobileDrawer": {
+      "opens": true,
+      "escapeCloses": true,
+      "open": {
+        "sidebarLeft": 0,
+        "sidebarRight": 260,
+        "scrimVisible": true
+      },
+      "closed": {
+        "sidebarRight": -13,
+        "scrimPresent": false
+      }
+    },
+    "tabKeyboard": {
+      "before": 0,
+      "after": 1,
+      "arrowRightAdvances": true,
+      "focusFollowsSelection": true
+    },
+    "assistantDock": {
+      "visible": true,
+      "layoutAware": true,
+      "clearOfStatusBar": true
+    }
+  },
+  "summary": {
+    "samples": 54,
+    "consoleErrors": 0,
+    "shellOverlaps": 0,
+    "contentCollisions": 0,
+    "duplicateControls": 0,
+    "clippedControls": 0,
+    "horizontalOverflow": 0,
+    "navigationMismatches": 0,
+    "invalidTablists": 0,
+    "mobileDrawerOpens": true,
+    "mobileDrawerEscapeCloses": true,
+    "tabArrowRightAdvances": true,
+    "tabFocusFollowsSelection": true,
+    "assistantDockLayoutAware": true
+  },
+  "results": [
+    {
+      "title": "Dashboard",
+      "activePage": "Dashboard",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Dashboard"
+    },
+    {
+      "title": "API Workspace",
+      "activePage": "API Workspace",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 4,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "API Workspace"
+    },
+    {
+      "title": "Request Studio",
+      "activePage": "Request Studio",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sidebar panels",
+          "count": 3,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 1,
+          "label": "Open requests",
+          "count": 1,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 2,
+          "label": "Request configuration",
+          "count": 6,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 3,
+          "label": "Response details",
+          "count": 5,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Request Studio"
+    },
+    {
+      "title": "GitHub",
+      "activePage": "GitHub",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "GitHub"
+    },
+    {
+      "title": "Jira",
+      "activePage": "Jira",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Jira"
+    },
+    {
+      "title": "Team Capacity",
+      "activePage": "Team Capacity",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 6,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Team Capacity"
+    },
+    {
+      "title": "Dev Utilities",
+      "activePage": "Dev Utilities",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Developer utilities",
+          "count": 22,
+          "active": 1,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Dev Utilities"
+    },
+    {
+      "title": "Test Library",
+      "activePage": "Test Library",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 4,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Test Library"
+    },
+    {
+      "title": "Architecture",
+      "activePage": "Architecture",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Architecture"
+    },
+    {
+      "title": "Governance",
+      "activePage": "Governance",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Governance"
+    },
+    {
+      "title": "Monitoring",
+      "activePage": "Monitoring",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 7,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Monitoring"
+    },
+    {
+      "title": "AI Copilot",
+      "activePage": "AI Copilot",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "AI workspace",
+          "count": 2,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "AI Copilot"
+    },
+    {
+      "title": "Knowledge",
+      "activePage": "Knowledge",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Knowledge"
+    },
+    {
+      "title": "Connection Studio",
+      "activePage": "Connection Studio",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Your apps",
+          "count": 1,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Connection Studio"
+    },
+    {
+      "title": "Integration Hub",
+      "activePage": "Integration Hub",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 3,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Integration Hub"
+    },
+    {
+      "title": "Connection Health",
+      "activePage": "Connection Health",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Connection Health"
+    },
+    {
+      "title": "Network Diagnostics",
+      "activePage": "Network Diagnostics",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Network Diagnostics"
+    },
+    {
+      "title": "Admin",
+      "activePage": "Admin",
+      "viewport": "desktop-1440",
+      "horizontalOverflow": false,
+      "scrollWidth": 1440,
+      "rects": {
+        ".sidebar": {
+          "left": 0,
+          "top": 0,
+          "right": 240,
+          "bottom": 874,
+          "width": 240,
+          "height": 874,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 240,
+          "top": 0,
+          "right": 1440,
+          "bottom": 60,
+          "width": 1200,
+          "height": 60,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 1440,
+          "bottom": 900,
+          "width": 1440,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 240,
+        "top": 60,
+        "right": 1440,
+        "bottom": 874,
+        "width": 1200,
+        "height": 814,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 176,
+          "right": 1000,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 130,
+          "right": 1136,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 70,
+          "right": 1212,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 1255,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 1298,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 116,
+          "right": 1420,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Admin"
+    },
+    {
+      "title": "Dashboard",
+      "activePage": "Dashboard",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Dashboard"
+    },
+    {
+      "title": "API Workspace",
+      "activePage": "API Workspace",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 4,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "API Workspace"
+    },
+    {
+      "title": "Request Studio",
+      "activePage": "Request Studio",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sidebar panels",
+          "count": 3,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 1,
+          "label": "Open requests",
+          "count": 1,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 2,
+          "label": "Request configuration",
+          "count": 6,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 3,
+          "label": "Response details",
+          "count": 5,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Request Studio"
+    },
+    {
+      "title": "GitHub",
+      "activePage": "GitHub",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "GitHub"
+    },
+    {
+      "title": "Jira",
+      "activePage": "Jira",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Jira"
+    },
+    {
+      "title": "Team Capacity",
+      "activePage": "Team Capacity",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 6,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Team Capacity"
+    },
+    {
+      "title": "Dev Utilities",
+      "activePage": "Dev Utilities",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Developer utilities",
+          "count": 22,
+          "active": 1,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Dev Utilities"
+    },
+    {
+      "title": "Test Library",
+      "activePage": "Test Library",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 4,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Test Library"
+    },
+    {
+      "title": "Architecture",
+      "activePage": "Architecture",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Architecture"
+    },
+    {
+      "title": "Governance",
+      "activePage": "Governance",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Governance"
+    },
+    {
+      "title": "Monitoring",
+      "activePage": "Monitoring",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 7,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Monitoring"
+    },
+    {
+      "title": "AI Copilot",
+      "activePage": "AI Copilot",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "AI workspace",
+          "count": 2,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "AI Copilot"
+    },
+    {
+      "title": "Knowledge",
+      "activePage": "Knowledge",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Knowledge"
+    },
+    {
+      "title": "Connection Studio",
+      "activePage": "Connection Studio",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Your apps",
+          "count": 1,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Connection Studio"
+    },
+    {
+      "title": "Integration Hub",
+      "activePage": "Integration Hub",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 3,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Integration Hub"
+    },
+    {
+      "title": "Connection Health",
+      "activePage": "Connection Health",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Connection Health"
+    },
+    {
+      "title": "Network Diagnostics",
+      "activePage": "Network Diagnostics",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Network Diagnostics"
+    },
+    {
+      "title": "Admin",
+      "activePage": "Admin",
+      "viewport": "tablet-768",
+      "horizontalOverflow": false,
+      "scrollWidth": 768,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 900,
+          "width": 260,
+          "height": 900,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 768,
+          "bottom": 58,
+          "width": 768,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 874,
+          "right": 768,
+          "bottom": 900,
+          "width": 768,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 768,
+        "bottom": 874,
+        "width": 768,
+        "height": 816,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 485,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "Workspace",
+          "width": 60,
+          "right": 551,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Integration health",
+          "width": 37,
+          "right": 594,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Notifications",
+          "width": 37,
+          "right": 637,
+          "display": "flex"
+        },
+        {
+          "tag": "button",
+          "label": "Show intelligence panel",
+          "width": 37,
+          "right": 680,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 70,
+          "right": 756,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Admin"
+    },
+    {
+      "title": "Dashboard",
+      "activePage": "Dashboard",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Dashboard"
+    },
+    {
+      "title": "API Workspace",
+      "activePage": "API Workspace",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 4,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "API Workspace"
+    },
+    {
+      "title": "Request Studio",
+      "activePage": "Request Studio",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sidebar panels",
+          "count": 3,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 1,
+          "label": "Open requests",
+          "count": 1,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        },
+        {
+          "index": 2,
+          "label": "Request configuration",
+          "count": 6,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": true
+        },
+        {
+          "index": 3,
+          "label": "Response details",
+          "count": 5,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Request Studio"
+    },
+    {
+      "title": "GitHub",
+      "activePage": "GitHub",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "GitHub"
+    },
+    {
+      "title": "Jira",
+      "activePage": "Jira",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Jira"
+    },
+    {
+      "title": "Team Capacity",
+      "activePage": "Team Capacity",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 6,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": true
+        }
+      ],
+      "page": "Team Capacity"
+    },
+    {
+      "title": "Dev Utilities",
+      "activePage": "Dev Utilities",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Developer utilities",
+          "count": 22,
+          "active": 1,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Dev Utilities"
+    },
+    {
+      "title": "Test Library",
+      "activePage": "Test Library",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 4,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Test Library"
+    },
+    {
+      "title": "Architecture",
+      "activePage": "Architecture",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Architecture"
+    },
+    {
+      "title": "Governance",
+      "activePage": "Governance",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Governance"
+    },
+    {
+      "title": "Monitoring",
+      "activePage": "Monitoring",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 7,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": true
+        }
+      ],
+      "page": "Monitoring"
+    },
+    {
+      "title": "AI Copilot",
+      "activePage": "AI Copilot",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "AI workspace",
+          "count": 2,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "AI Copilot"
+    },
+    {
+      "title": "Knowledge",
+      "activePage": "Knowledge",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Knowledge"
+    },
+    {
+      "title": "Connection Studio",
+      "activePage": "Connection Studio",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Your apps",
+          "count": 1,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": false
+        }
+      ],
+      "page": "Connection Studio"
+    },
+    {
+      "title": "Integration Hub",
+      "activePage": "Integration Hub",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [
+        {
+          "index": 0,
+          "label": "Sections",
+          "count": 3,
+          "active": 0,
+          "rovingTabindex": true,
+          "overflowX": true
+        }
+      ],
+      "page": "Integration Hub"
+    },
+    {
+      "title": "Connection Health",
+      "activePage": "Connection Health",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Connection Health"
+    },
+    {
+      "title": "Network Diagnostics",
+      "activePage": "Network Diagnostics",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Network Diagnostics"
+    },
+    {
+      "title": "Admin",
+      "activePage": "Admin",
+      "viewport": "mobile-390",
+      "horizontalOverflow": false,
+      "scrollWidth": 390,
+      "rects": {
+        ".sidebar": {
+          "left": -273,
+          "top": 0,
+          "right": -13,
+          "bottom": 844,
+          "width": 260,
+          "height": 844,
+          "position": "fixed",
+          "zIndex": "250"
+        },
+        ".topbar": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 58,
+          "width": 390,
+          "height": 58,
+          "position": "sticky",
+          "zIndex": "200"
+        },
+        ".status-bar": {
+          "left": 0,
+          "top": 818,
+          "right": 390,
+          "bottom": 844,
+          "width": 390,
+          "height": 26,
+          "position": "fixed",
+          "zIndex": "230"
+        },
+        ".ai-launcher": null,
+        ".ai-dock": null,
+        ".notification-popover": null,
+        ".intelligence-panel": null,
+        ".modal-backdrop": null,
+        ".cc-backdrop": null,
+        ".toast-stack": null,
+        ".command-palette": null
+      },
+      "mainRect": {
+        "left": 0,
+        "top": 58,
+        "right": 390,
+        "bottom": 818,
+        "width": 390,
+        "height": 760,
+        "position": "static",
+        "zIndex": "auto"
+      },
+      "shellOverlaps": [],
+      "contentCollisions": [],
+      "controls": [
+        {
+          "tag": "button",
+          "label": "Search workspace",
+          "width": 34,
+          "right": 332,
+          "display": "flex"
+        },
+        {
+          "tag": "div",
+          "label": "ADadmin",
+          "width": 34,
+          "right": 378,
+          "display": "flex"
+        }
+      ],
+      "duplicateControls": {},
+      "clippedControls": [],
+      "tablists": [],
+      "page": "Admin"
+    }
+  ]
+}

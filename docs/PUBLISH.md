@@ -11,7 +11,7 @@ git checkout -b feat/platform-implementation
 git apply --check ../APPLY_CHANGES.patch
 git apply ../APPLY_CHANGES.patch
 git add .
-git commit -m "Implement API Intelligence Platform and central Integration Hub"
+git commit -m "Implement Developer Platform and central Integration Hub"
 git push -u origin feat/platform-implementation
 ```
 

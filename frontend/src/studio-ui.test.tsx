@@ -67,7 +67,10 @@ describe("Request Studio interactions", () => {
     });
     render(<RequestStudio {...props} />);
     fireEvent.click(screen.getByText("Read orders"));
-    fireEvent.click(screen.getByRole("tab", { name: /^Headers/ }));
+    const requestTabs = screen.getByRole("tablist", {
+      name: "Request configuration",
+    });
+    fireEvent.click(within(requestTabs).getByRole("tab", { name: /^Headers/ }));
     expect(screen.getByLabelText("Header 1 key")).toHaveValue("X-Team");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("200", { selector: "b" });
@@ -77,7 +80,7 @@ describe("Request Studio interactions", () => {
         body: expect.stringContaining("https://httpbin.org/orders"),
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Test Results/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Test Results/ }));
     expect(screen.getByText("PASS")).toBeInTheDocument();
   });
   it("shows unresolved-variable errors without sending", async () => {

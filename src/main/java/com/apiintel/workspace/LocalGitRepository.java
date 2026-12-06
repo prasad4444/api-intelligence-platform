@@ -140,7 +140,7 @@ class LocalGitRepository {
         fetchStatus = new FetchStatus(Instant.now(), null);
       } catch (IllegalArgumentException failure) {
         fetchStatus = new FetchStatus(fetchStatus.lastSuccess(),
-            "Git fetch failed. Check access to origin and the credentials of the account running API Intelligence.");
+            "Git fetch failed. Check access to origin and the credentials of the account running Developer Platform.");
       } finally {
         synchronized (this) { fetching = false; }
       }

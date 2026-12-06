@@ -84,7 +84,7 @@ public class OutlookGraphMailService {
    * reset endpoint can stay generic. Details go only to the server log.
    */
   public boolean sendPinEmail(String to, String pin, int expiryMinutes) {
-    String subject = "Your API Intelligence password reset PIN";
+    String subject = "Your Developer Platform password reset PIN";
     String body = "Your password reset PIN is: " + pin + "\n\n"
         + "It expires in " + expiryMinutes + " minutes and can be used once. "
         + "If you did not request a password reset, ignore this email — "

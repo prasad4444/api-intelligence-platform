@@ -116,7 +116,7 @@ export function BrowserUiOperations({ connection }: { connection: Row }) {
       </div>
       {error && <p role="alert" className="error">{error}</p>}
       {lastResult && (
-        <p>
+        <div className="operation-result">
           Run <code>{lastResult.id}</code>: <Badge tone={lastResult.status === "SUCCEEDED" ? "green" : lastResult.status === "WAITING_FOR_USER" ? "amber" : "red"}>{lastResult.status}</Badge>{" "}
           {lastResult.status === "WAITING_FOR_USER" && (
             <>The run is paused at a human step — it cannot resume; start a new run after completing the step in the browser.</>
@@ -125,7 +125,7 @@ export function BrowserUiOperations({ connection }: { connection: Row }) {
           {lastResult.skipped && lastResult.skipped.length > 0 && (
             <span className="muted"> Skipped in dry run: {lastResult.skipped.join(", ")}.</span>
           )}
-        </p>
+        </div>
       )}
       <table className="capture-table">
         <thead><tr><th>Operation</th><th>Steps</th><th></th></tr></thead>

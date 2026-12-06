@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
-import { Records, Editor, Badge } from "./components";
+import { Records, Editor, Badge, Tabs } from "./components";
 import { interpolate, flatten } from "./api";
 afterEach(cleanup);
 describe("shared workspace components", () => {
@@ -49,6 +49,15 @@ describe("shared workspace components", () => {
     expect(
       flatten([{ item: [{ name: "a" }] }, { name: "b" }]).map((i) => i.name),
     ).toEqual(["a", "b"]);
+  });
+  it("moves through tabs with arrow keys and roving tabindex", () => {
+    const change = vi.fn();
+    render(<Tabs tabs={[{ id: "one", label: "One" }, { id: "two", label: "Two" }]} active="one" onChange={change} />);
+    const list = screen.getByRole("tablist");
+    fireEvent.keyDown(list, { key: "ArrowRight" });
+    expect(change).toHaveBeenCalledWith("two");
+    expect(screen.getByRole("tab", { name: "One" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tab", { name: "Two" })).toHaveAttribute("tabindex", "-1");
   });
   it("renders status", () => {
     render(<Badge tone="green">Connected</Badge>);

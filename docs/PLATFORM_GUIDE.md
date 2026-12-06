@@ -1,6 +1,6 @@
-# API Intelligence Platform guide
+# Developer Platform guide
 
-API Intelligence is an engineering workspace for API contracts, requests, tests, delivery planning, provider integrations, and monitoring. The React frontend and Spring Boot API run from one executable JAR with SQLite as the default database. The guide covers local setup, user-facing workflows, connector configuration, and the code that implements them.
+Developer Platform is an engineering workspace for API contracts, requests, tests, delivery planning, provider integrations, and monitoring. The React frontend and Spring Boot API run from one executable JAR with SQLite as the default database. The guide covers local setup, user-facing workflows, connector configuration, and the code that implements them.
 
 ## Run locally
 
@@ -75,7 +75,7 @@ The utility reads one regular file up to 256 KiB through GitHub's Contents API u
 2. In the IntelliJ run configuration, set `GITHUB_LOCAL_REPOSITORY` to the full checkout root, such as `C:\work\orders-service`. Start the app and sign in as a platform administrator.
 3. Open **GitHub** and select **Local Git checkout**. Choose an `origin/…` branch to browse fetched files and commit history. Open an OpenAPI file or Spring controller to generate exports in place. You can also use **Dev Utilities → GitHub to Postman and diagrams** if you already know the file path.
 4. Generate the collection and diagrams. **Refresh branches** reloads the branch list and the latest fetch status.
-5. The app fetches branch updates at startup and periodically while it runs. It does not require an API Intelligence GitHub token for this workflow. Configure `GITHUB_LOCAL_FETCH_INTERVAL_MS` to change the five-minute default, or set `GITHUB_LOCAL_AUTO_FETCH=false` to use only refs already available in the clone.
+5. The app fetches branch updates at startup and periodically while it runs. It does not require a Developer Platform GitHub token for this workflow. Configure `GITHUB_LOCAL_FETCH_INTERVAL_MS` to change the five-minute default, or set `GITHUB_LOCAL_AUTO_FETCH=false` to use only refs already available in the clone.
 
 This mode reads committed files from the configured checkout. Fetch updates remote-tracking refs while preserving the checked-out branch and working files. The Java process must already have approved, noninteractive Git access for background fetches. If fetch fails, existing local and previously fetched branches remain available. Use a trusted checkout configured by the platform operator. Use **GitHub API** for pull requests, reviews, and approval-gated writes when the GitHub connection can reach its approved API endpoint.
 
@@ -204,7 +204,7 @@ The cURL importer parses a copied HTTP request into a template and credential fi
 
 ### Browser preview
 
-Open **Dev Utilities → Browser**, enter an HTTP or HTTPS address, and select **Go**. Back and Forward track addresses entered in the utility. Sites that block embedding or require a top-level sign-in can be opened with **Open in tab**. The preview uses the browser already running API Intelligence and needs no controlled Chromium installation.
+Open **Dev Utilities → Browser**, enter an HTTP or HTTPS address, and select **Go**. Back and Forward track addresses entered in the utility. Sites that block embedding or require a top-level sign-in can be opened with **Open in tab**. The preview uses the browser already running Developer Platform and needs no controlled Chromium installation.
 
 ### Turn an API contract into requests and tests
 

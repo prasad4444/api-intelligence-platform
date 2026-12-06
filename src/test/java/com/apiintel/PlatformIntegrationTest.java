@@ -223,6 +223,15 @@ class PlatformIntegrationTest {
       .andExpect(status().isUnauthorized());
   }
 
+
+  @Test
+  @org.springframework.security.test.context.support.WithAnonymousUser
+  void sessionProbeIsSilentWhenSignedOut() throws Exception {
+    mvc.perform(get("/api/session"))
+      .andExpect(status().isOk())
+      .andExpect(content().string(""));
+  }
+
   @Test
   @org.springframework.security.test.context.support.WithAnonymousUser
   void correlationHeadersDistinguishMissingSessionFromRejectedLogin() throws Exception {
@@ -270,6 +279,7 @@ class PlatformIntegrationTest {
       .andExpect(status().isOk())
       .andExpect(jsonPath("$.username").value("pat"));
     mvc.perform(get("/api/me")).andExpect(jsonPath("$.name").value("admin"));
+    mvc.perform(get("/api/session")).andExpect(jsonPath("$.name").value("admin"));
     mvc.perform(get("/api/csrf")).andExpect(jsonPath("$.token").exists());
     mvc.perform(get("/api/audit")).andExpect(status().isOk());
   }

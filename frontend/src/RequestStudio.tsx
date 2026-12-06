@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import type { PageProps } from "./App";
 import { download, post, pretty, request, save, type Row } from "./api";
+import { handleTablistKeyDown } from "./components";
 import { parseCurl, snippet } from "./request-tools";
 import {
   buildRequest,
@@ -1011,11 +1012,17 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
           <label className="rs-pane-size">Collection pane width
             <input type="range" min="170" max="340" value={sidebarWidth} onChange={event => setSidebarWidth(Number(event.target.value))} />
           </label>
-          <div className="rs-side-tabs" role="tablist" aria-label="Sidebar panels">
+          <div
+            className="rs-side-tabs"
+            role="tablist"
+            aria-label="Sidebar panels"
+            onKeyDown={(event) => handleTablistKeyDown(event, ["Collections", "History", "Environments"], side, setSide)}
+          >
             {(["Collections", "History", "Environments"] as const).map((t) => (
               <button
                 role="tab"
                 aria-selected={side === t}
+                tabIndex={side === t ? 0 : -1}
                 className={side === t ? "active" : ""}
                 key={t}
                 onClick={() => setSide(t)}
@@ -1318,6 +1325,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
             className="rs-request-tabs"
             role="tablist"
             aria-label="Open requests"
+            onKeyDown={(event) => handleTablistKeyDown(event, tabs.map((d) => d.id), active, (id) => { setActive(id); setError(""); })}
           >
             {tabs.map((d) => (
               <div
@@ -1329,6 +1337,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
                 <button
                   role="tab"
                   aria-selected={d.id === active}
+                  tabIndex={d.id === active ? 0 : -1}
                   onClick={() => {
                     setActive(d.id);
                     setError("");
@@ -1481,6 +1490,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
             className="rs-editor-tabs"
             role="tablist"
             aria-label="Request configuration"
+            onKeyDown={(event) => handleTablistKeyDown(event, ["Params", "Authorization", "Headers", "Body", "Tests", "Description"], tab, setTab)}
           >
             {[
               "Params",
@@ -1493,6 +1503,7 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               <button
                 role="tab"
                 aria-selected={tab === t}
+                tabIndex={tab === t ? 0 : -1}
                 className={tab === t ? "active" : ""}
                 key={t}
                 onClick={() => setTab(t)}
@@ -1992,9 +2003,17 @@ export default function RequestStudio({ data, reload, roles }: PageProps) {
               </div>
             </div>
             {current && <RequestDiagnostic response={current} />}
-            <div className="rs-response-tabs">
+            <div
+              className="rs-response-tabs"
+              role="tablist"
+              aria-label="Response details"
+              onKeyDown={(event) => handleTablistKeyDown(event, ["Body", "Headers", "Cookies", "Test Results", "Compare"], responseTab, setResponseTab)}
+            >
               {["Body", "Headers", "Cookies", "Test Results", "Compare"].map((t) => (
                 <button
+                  role="tab"
+                  aria-selected={responseTab === t}
+                  tabIndex={responseTab === t ? 0 : -1}
                   className={responseTab === t ? "active" : ""}
                   key={t}
                   onClick={() => setResponseTab(t)}

@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import {
@@ -403,6 +404,30 @@ export function Stat({
   return <div className="stat-card">{inner}</div>;
 }
 
+
+/** Shared roving-tab keyboard behavior: Arrow keys move within the tablist,
+ * Home/End jump to the edges, and focus follows the selected tab. */
+export function handleTablistKeyDown(
+  event: ReactKeyboardEvent<HTMLElement>,
+  ids: string[],
+  active: string,
+  onChange: (id: string) => void,
+) {
+  const current = Math.max(0, ids.indexOf(active));
+  let next = -1;
+  if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (current + 1) % ids.length;
+  else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current + ids.length - 1) % ids.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = ids.length - 1;
+  if (next < 0 || !ids.length) return;
+  event.preventDefault();
+  const list = event.currentTarget;
+  onChange(ids[next]);
+  window.requestAnimationFrame(() => {
+    list.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  });
+}
+
 /** The one tab language for all pages. Canonical API (shared with the
  * api-explorer chunk): tabs are { id, label, count? }[]; active is the
  * selected tab id; onChange receives the id. Renders role="tablist"
@@ -419,13 +444,19 @@ export function Tabs({
   ariaLabel?: string;
 }) {
   return (
-    <div className="tabs" role="tablist" aria-label={ariaLabel || "Sections"}>
+    <div
+      className="tabs"
+      role="tablist"
+      aria-label={ariaLabel || "Sections"}
+      onKeyDown={(event) => handleTablistKeyDown(event, tabs.map((t) => t.id), active, onChange)}
+    >
       {tabs.map((t) => (
         <button
           key={t.id}
           type="button"
           role="tab"
           aria-selected={active === t.id}
+          tabIndex={active === t.id ? 0 : -1}
           className={active === t.id ? "selected" : ""}
           onClick={() => onChange(t.id)}
         >
@@ -1449,6 +1480,13 @@ export function AIAssistant({
       return 320;
     }
   });
+  useEffect(() => {
+    document.documentElement.style.setProperty("--ai-dock-right-width", rightWidth + "px");
+  }, [rightWidth]);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--ai-dock-bottom-height", bottomHeight + "px");
+  }, [bottomHeight]);
+
   const persistSize = (w: number, h: number) =>
     localStorage.setItem("aip.ai-dock.size", JSON.stringify({ w, h }));
   const startDragResize = (
@@ -1612,18 +1650,6 @@ export function AIAssistant({
 
   return (
     <>
-      {mode === "closed" && (
-        <button
-          type="button"
-          className={"ai-launcher ai-launcher-" + side}
-          onClick={() => onModeChange("panel")}
-          aria-label="Open AI assistant"
-          title="AI assistant (Ctrl+Shift+A)"
-        >
-          <Sparkles size={19} />
-          {unreadCount > 0 && <span className="ai-launcher-unread">{unreadCount}</span>}
-        </button>
-      )}
       {mode === "panel" && (
         <section
           className={"ai-dock ai-dock-panel ai-dock-" + side}
