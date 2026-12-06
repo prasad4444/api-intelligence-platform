@@ -1,0 +1,140 @@
+# OpenShift manifests for repository-backed branch test runs.
+#
+# Topology: the application deployment stays stateless; each branch run executes in a
+# separate Kubernetes Job using the same approved image in standalone runner mode.
+# Runner jobs are unprivileged, rootless-compatible (OpenShift arbitrary UID), bounded
+# in CPU/memory/time, and never share the application container, the Docker socket,
+# or the host filesystem. MongoDB connection details arrive only through the secret
+# when APP_STORAGE=mongo; nothing here embeds credentials.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: branch-runner-controller
+  labels:
+    app: api-intelligence-platform
+---
+# Namespace-limited permission to create and delete exactly the runner jobs.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: branch-runner-controller
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "delete", "get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: branch-runner-controller
+subjects:
+  - kind: ServiceAccount
+    name: branch-runner-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: branch-runner-controller
+---
+# Runner jobs themselves need no Kubernetes API access; a dedicated account makes
+# that explicit and keeps the blast radius minimal if branch code is malicious.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: branch-runner-job
+  labels:
+    app: api-intelligence-platform
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-intelligence-platform
+  labels:
+    app: api-intelligence-platform
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: api-intelligence-platform
+  template:
+    metadata:
+      labels:
+        app: api-intelligence-platform
+    spec:
+      serviceAccountName: branch-runner-controller
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: application
+          image: image-registry.openshift-image-registry.svc:5000/PLATFORM_NAMESPACE/api-intelligence-platform:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            # Shared storage is required for multi-replica and cluster execution:
+            # queue claims, run state, and results must be visible to every pod.
+            - name: APP_STORAGE
+              value: "mongo"
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: platform-mongo
+                  key: uri
+            - name: BRANCH_RUN_EXECUTOR
+              value: "kubernetes"
+            - name: BRANCH_RUN_K8S_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: BRANCH_RUNNER_IMAGE
+              value: image-registry.openshift-image-registry.svc:5000/PLATFORM_NAMESPACE/api-intelligence-platform:latest
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 20
+---
+# Restrict runner job traffic to approved destinations. Adjust the egress rules to the
+# organization network policy for API endpoints and artifact storage.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: branch-runner-egress
+spec:
+  podSelector:
+    matchLabels:
+      app: branch-runner
+  policyTypes:
+    - Egress
+  egress:
+    # DNS resolution
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - port: 53
+          protocol: UDP
+    # HTTPS to anywhere is the starting point; tighten to approved API hosts.
+    - ports:
+        - port: 443
+          protocol: TCP

@@ -24,6 +24,8 @@ public class BranchRunWorker {
 
   private final RecordStore store;
   private final BranchRunExecutor executor;
+  private final KubernetesJobSubmitter kubernetes;
+  private final String executorMode;
   private final String instanceId = UUID.randomUUID().toString();
   private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
   private final ExecutorService pool = Executors.newFixedThreadPool(2, task -> {
@@ -32,9 +34,15 @@ public class BranchRunWorker {
     return thread;
   });
 
-  public BranchRunWorker(RecordStore store, BranchRunExecutor executor) {
+  public BranchRunWorker(
+      RecordStore store,
+      BranchRunExecutor executor,
+      KubernetesJobSubmitter kubernetes,
+      @org.springframework.beans.factory.annotation.Value("${BRANCH_RUN_EXECUTOR:inprocess}") String executorMode) {
     this.store = store;
     this.executor = executor;
+    this.kubernetes = kubernetes;
+    this.executorMode = executorMode;
   }
 
   @Scheduled(fixedDelay = 2000, initialDelay = 3000)
@@ -60,6 +68,27 @@ public class BranchRunWorker {
     } catch (ResponseStatusException conflict) {
       return; // Another worker claimed it first.
     } catch (RuntimeException conflict) {
+      return;
+    }
+    if ("kubernetes".equals(executorMode)) {
+      // Cluster execution: one isolated Job per run. The runner pod performs the
+      // execution and writes results through the shared store; the lease reaper
+      // recovers runs whose jobs never report back.
+      try {
+        kubernetes.submit(id, timeoutSeconds);
+      } catch (RuntimeException failure) {
+        try {
+          ObjectNode run = store.get(BranchRunService.KIND, id);
+          if (!BranchRunService.TERMINAL.contains(run.path("status").asText())) {
+            run.put("status", "ERROR");
+            run.put("failureType", "INFRASTRUCTURE_FAILURE");
+            run.put("finishedAt", Instant.now().toString());
+            BranchRunService.appendLog(run, "The Kubernetes job could not be submitted: " + failure.getMessage());
+            store.save(BranchRunService.KIND, run, "branch-run-worker");
+          }
+        } catch (RuntimeException ignored) {
+        }
+      }
       return;
     }
     inFlight.add(id);

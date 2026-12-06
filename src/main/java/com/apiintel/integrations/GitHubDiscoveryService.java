@@ -143,7 +143,7 @@ public class GitHubDiscoveryService {
   }
 
   /** Maps provider failures to distinct, actionable states without leaking credential material. */
-  static DiscoveryFailure classify(IllegalArgumentException failure) {
+  public static DiscoveryFailure classify(IllegalArgumentException failure) {
     String message = String.valueOf(failure.getMessage());
     String lower = message.toLowerCase(java.util.Locale.ROOT);
     if (message.contains("HTTP 401")) {
