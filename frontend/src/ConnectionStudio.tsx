@@ -7,7 +7,7 @@ import {
   del, post, request, pretty,
   type ActivityEvent, type OAuthStart, type Row, type StudioSession,
 } from "./api";
-import { Badge, Field, Panel, Skeleton } from "./components";
+import { Badge, Field, Panel, Skeleton, handleTablistKeyDown } from "./components";
 import { CodegenPanel, ImportPanel, InferenceReview, SplunkPanel, VersionsPanel } from "./ConnectorBuilder";
 import { BrowserDiagnostics } from "./BrowserDiagnostics";
 import { BrowserUiOperations } from "./BrowserUiOperations";
@@ -188,9 +188,15 @@ export function ConnectionStudio({ data, reload, spec, setPage }: PageProps) {
         <button className="primary" onClick={() => setTab("add")}><Plus size={15} /> Connect a new app</button>
       </div>
       <HealthSummary connections={connections} setPage={setPage} />
-      <div className="ai-provider-tabs" role="tablist" aria-label="Your apps">
+      <div
+        className="ai-provider-tabs"
+        role="tablist"
+        aria-label="Your apps"
+        onKeyDown={(event) => handleTablistKeyDown(event, [...connections.map(item => String(item.id)), "add"], active?.id || "add", setTab)}
+      >
         {connections.map(item => (
           <button key={item.id} type="button" role="tab" aria-selected={active?.id === item.id}
+            tabIndex={active?.id === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}>
             <Chrome size={15} /> {item.name}
             <Badge tone={stateTone(item.state)}>
@@ -198,7 +204,7 @@ export function ConnectionStudio({ data, reload, spec, setPage }: PageProps) {
             </Badge>
           </button>
         ))}
-        <button type="button" role="tab" aria-selected={!active || tab === "add"} onClick={() => setTab("add")}>
+        <button type="button" role="tab" aria-selected={!active || tab === "add"} tabIndex={!active || tab === "add" ? 0 : -1} onClick={() => setTab("add")}>
           <Plus size={15} /> Add app
         </button>
       </div>

@@ -55,8 +55,11 @@ class BrowserChannelTest {
 
   @Test
   void versionProbeRunsTheBinary(@TempDir Path dir) throws Exception {
-    Path fake = dir.resolve("fake-chrome");
-    Files.writeString(fake, "#!/bin/sh\necho \"Google Chrome 131.0.6778.33\"\n");
+    boolean windows = System.getProperty("os.name", "").toLowerCase().contains("win");
+    Path fake = dir.resolve(windows ? "fake-chrome.cmd" : "fake-chrome");
+    Files.writeString(fake, windows
+        ? "@echo Google Chrome 131.0.6778.33\r\n"
+        : "#!/bin/sh\necho \"Google Chrome 131.0.6778.33\"\n");
     fake.toFile().setExecutable(true);
     var version = BrowserChannel.probeVersion(fake);
     assertTrue(version.isPresent());

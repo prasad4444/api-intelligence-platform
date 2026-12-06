@@ -1372,9 +1372,6 @@ tr:last-child td {
   .topbar {
     padding-inline: 16px;
   }
-  .search-button {
-    display: none !important;
-  }
   .hero-orbit {
     width: 240px;
     transform: scale(0.85);

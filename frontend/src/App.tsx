@@ -78,50 +78,6 @@ class ModuleErrorBoundary extends Component<{ children: ReactNode; resetKey: str
     );
   }
 }
-const navigationGroups = [
-  {
-    label: "Workspace",
-    items: [["Dashboard", LayoutDashboard]],
-  },
-  {
-    label: "API Engineering",
-    items: [
-      ["API Workspace", Braces],
-      ["Request Studio", Send],
-      ["Test Library", FlaskConical],
-      ["Governance", ShieldCheck],
-    ],
-  },
-  {
-    label: "Engineering Operations",
-    items: [
-      ["GitHub", Github],
-      ["Jira", Columns3],
-      ["Monitoring", Gauge],
-      ["Team Capacity", Users],
-    ],
-  },
-  {
-    label: "AI Intelligence",
-    items: [["AI Copilot", Sparkles]],
-  },
-  {
-    label: "Architecture and Utilities",
-    items: [
-      ["Architecture", Network],
-      ["Dev Utilities", Wrench],
-      ["Connection Studio", MonitorSmartphone],
-      ["Integration Hub", PlugZap],
-    ],
-  },
-  {
-    label: "Administration",
-    items: [["Admin", Settings]],
-  },
-] as const;
-const nav = navigationGroups.flatMap((group) =>
-  group.items.map(([label, Icon]) => ({ label, Icon, group: group.label })),
-);
 import { supportsChat } from "./AiDraftReview";
 import {
   Skeleton,
@@ -213,7 +169,7 @@ const NAV_GROUPS: { studio: string; pages: { key: string; Icon: IconType }[] }[]
   },
   { studio: "Quality", pages: [{ key: "Test Library", Icon: FlaskConical }] },
   {
-    studio: "Architecture",
+    studio: "System Design",
     pages: [
       { key: "Architecture", Icon: Network },
       { key: "Governance", Icon: ShieldCheck },
@@ -367,6 +323,9 @@ export default function App() {
     [density, setDensity] = useState<DensityPref>(storedDensity),
     [highContrast, setHighContrast] = useState(storedHc),
     [navCollapsed, setNavCollapsed] = useState(() => loadJSON<boolean>("aip.nav-collapsed", false)),
+    [mobileNavOpen, setMobileNavOpen] = useState(false),
+    [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false),
+    [userMenuOpen, setUserMenuOpen] = useState(false),
     [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => loadJSON<string[]>("aip.nav-groups.collapsed", [])),
     [favorites, setFavorites] = useState<string[]>(() => loadJSON<string[]>("aip.favorites", [])),
     [recents, setRecents] = useState<string[]>(() => loadJSON<string[]>("aip.recents", [])),
@@ -415,6 +374,9 @@ export default function App() {
     setPalette(false);
     setQuery("");
     setNotificationsOpen(false);
+    setMobileNavOpen(false);
+    setWorkspaceMenuOpen(false);
+    setUserMenuOpen(false);
     setRemovedContext(new Set());
     setRecents((prev) => {
       const nextList = [next, ...prev.filter((p) => p !== next)].slice(0, 8);
@@ -442,7 +404,7 @@ const toggleFavorite
 
   useEffect(() => { setNotice(""); }, [page]);
   useEffect(() => {
-    request("/me")
+    request("/session")
       .then(setUser)
       .catch(() => {})
       .finally(() => setChecking(false));
@@ -503,6 +465,23 @@ const toggleFavorite
     else localStorage.removeItem("studio-environment-id");
   }, [environmentId]);
   useEffect(() => {
+    const media = window.matchMedia("(max-width: 900px)");
+    const closeForDesktop = () => { if (!media.matches) setMobileNavOpen(false); };
+    media.addEventListener("change", closeForDesktop);
+    return () => media.removeEventListener("change", closeForDesktop);
+  }, []);
+  useEffect(() => {
+    const closeMenus = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.(".top-actions")) {
+        setWorkspaceMenuOpen(false);
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", closeMenus);
+    return () => document.removeEventListener("mousedown", closeMenus);
+  }, []);
+  useEffect(() => {
     const isTyping = () => {
       const el = document.activeElement as HTMLElement | null;
       return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
@@ -528,7 +507,7 @@ const toggleFavorite
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === "a") {
         e.preventDefault();
-        setAiMode((m) => (m === "closed" ? "panel" : "closed"));
+        setAiMode((m) => (m === "closed" ? "right" : "closed"));
         return;
       }
       if (mod && e.key === "Enter") {
@@ -540,6 +519,9 @@ const toggleFavorite
       if (e.key === "Escape") {
         if (palette) { setPalette(false); return; }
         if (notificationsOpen) { setNotificationsOpen(false); return; }
+        if (workspaceMenuOpen) { setWorkspaceMenuOpen(false); return; }
+        if (userMenuOpen) { setUserMenuOpen(false); return; }
+        if (mobileNavOpen) { setMobileNavOpen(false); return; }
         if (showShortcuts) { setShowShortcuts(false); return; }
         if (aiMode !== "closed") { setAiMode("closed"); return; }
         return;
@@ -568,7 +550,7 @@ const toggleFavorite
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [palette, notificationsOpen, showShortcuts, aiMode, editor, goTo]);
+  }, [palette, notificationsOpen, workspaceMenuOpen, userMenuOpen, mobileNavOpen, showShortcuts, aiMode, editor, goTo]);
 
   const fetchSequence = useRef<Record<string, number>>({});
   const sessionSequence = useRef(0);
@@ -739,7 +721,7 @@ const toggleFavorite
     ...(context.environment ? [{ id: "environment", label: "Environment", detail: context.environment }] : []),
   ].filter((c) => !removedContext.has(c.id));
   const aiSuggestions = (AI_SUGGESTIONS[page] || ["Summarize this page", "What needs attention here?", "Draft a status update"]).map((label) => ({ label }));
-  const openAssistant = () => setAiMode((m) => (m === "closed" ? "panel" : m));
+  const openAssistant = () => setAiMode((m) => (m === "closed" ? "right" : m));
 
   /* Command palette (§18): navigate, search assets, create request,
    * import OpenAPI, open AI assistant, switch project/environment,
@@ -764,7 +746,7 @@ const toggleFavorite
       hint: "Test Library", section: "Tests", Icon: FlaskConical as IconType,
       go: () => { goTo("Test Library"); setEditor({ kind: "tests", row: record }); },
     })),
-    { key: "ai-open", label: "Open AI assistant", hint: "Ctrl+Shift+A", section: "Actions", Icon: Sparkles, go: () => { setAiMode("panel"); setPalette(false); } },
+    { key: "ai-open", label: "Open AI assistant", hint: "Ctrl+Shift+A", section: "Actions", Icon: Sparkles, go: () => { setAiMode("right"); setPalette(false); } },
     { key: "ai-workspace", label: "Open full AI workspace", hint: "AI Copilot", section: "Actions", Icon: Sparkles, go: () => goTo("AI Copilot") },
     { key: "create-request", label: "Create request", hint: "Request Studio", section: "Actions", Icon: Send, go: () => goTo("Request Studio") },
     { key: "import-openapi", label: "Import OpenAPI", hint: "API Workspace", section: "Actions", Icon: Braces, go: () => goTo("API Workspace") },
@@ -823,23 +805,16 @@ const toggleFavorite
   };
 
   return (
-    <div className={"app" + (navCollapsed ? " nav-collapsed" : "")}>
+    <div className={"app" + (navCollapsed ? " nav-collapsed" : "") + (mobileNavOpen ? " nav-open" : "") + (aiMode === "right" ? " ai-dock-" + aiSide + "-open" : "") + (aiMode === "bottom" ? " ai-dock-bottom-open" : "")}>
       <aside className="sidebar" aria-label="Primary navigation">
         <a className="brand" href="#" onClick={(e) => { e.preventDefault(); goTo("Dashboard"); }}>
           <span className="brand-mark">
             <Activity size={18} />
           </span>
-          <span>
+          <span className="brand-copy">
             Developer Platform<small>ENGINEERING WORKSPACE</small>
           </span>
         </a>
-        <div className="workspace-pill">
-          <span className="avatar">DP</span>
-          <div>
-            Platform workspace<small>Local · persistent database</small>
-          </div>
-          <Badge tone="green">LIVE</Badge>
-        </div>
         <nav>
           {NAV_GROUPS.map((group) => (
             <div key={group.studio} className={"nav-group" + (isGroupCollapsed(group.studio) ? " collapsed" : "")}>
@@ -849,7 +824,7 @@ const toggleFavorite
                 aria-expanded={!isGroupCollapsed(group.studio)}
                 onClick={() => toggleGroup(group.studio)}
               >
-                <ChevronDown size={13} />
+                {group.pages.length > 1 && <ChevronDown size={13} />}
                 <span>{group.studio}</span>
               </button>
               <div className="nav-group-items">
@@ -858,137 +833,17 @@ const toggleFavorite
                     key={key}
                     aria-label={key}
                     title={key}
-                    className={page === key ? "active" : ""}
+                    className={"nav-item" + (page === key ? " active" : "")}
                     onClick={() => goTo(key)}
                   >
                     <Icon size={18} />
                     <span>{key}</span>
-                    {key === "Integration Hub" && <span className="nav-dot" />}
                   </button>
                 ))}
-                {group.studio === "Home" && (
-                  <>
-                    {favorites.length > 0 && (
-                      <>
-                        <div className="sidebar-section-label">Favorites</div>
-                        <div className="side-list">
-                          {favorites.map((fav) => {
-                            const FavIcon = ICON_OF[fav] || Star;
-                            return (
-                              <div key={fav} className="side-list-row">
-                                <button title={fav} onClick={() => goTo(fav)}>
-                                  <Star size={14} fill="currentColor" />
-                                  <span>{fav}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="icon-button side-list-remove"
-                                  aria-label={"Remove " + fav + " from favorites"}
-                                  onClick={() => toggleFavorite(fav)}
-                                >
-                                  <X size={12} />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-                    {recents.length > 1 && (
-                      <>
-                        <div className="sidebar-section-label">Recent</div>
-                        <div className="side-list">
-                          {recents.filter((r) => r !== page).slice(0, 5).map((recent) => {
-                            const RecentIcon = ICON_OF[recent] || Clock;
-                            return (
-                              <button key={recent} title={recent} onClick={() => goTo(recent)}>
-                                <RecentIcon size={14} />
-                                <span>{recent}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </>
-                )}
               </div>
             </div>
           ))}
         </nav>
-        <div className="sidebar-section-label">Application</div>
-        <div className="context-block">
-          <label>
-            Application
-            <select
-              aria-label="Application"
-              value={context.application}
-              onChange={(e) => updateContext({ application: e.target.value })}
-            >
-              <option value="">All applications</option>
-              {selectOptions(applicationOptions, context.application).map((a) => (
-                <option key={a || "all"} value={a}>{a || "All applications"}</option>
-              ))}
-            </select>
-          </label>
-          <p className="context-hint">Local only — not synced. Project and environment are in the toolbar.</p>
-        </div>
-        {workspaces.length > 0 && (
-          <>
-            <div className="sidebar-section-label">Saved workspaces</div>
-            <div className="side-list">
-              {workspaces.map((w) => (
-                <div key={w.name} className="side-list-row">
-                  <button title={"Restore workspace " + w.name} onClick={() => applyWorkspace(w)}>
-                    <LayoutDashboard size={14} />
-                    <span>{w.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button side-list-remove"
-                    aria-label={"Delete workspace " + w.name}
-                    onClick={() => {
-                      const next = workspaces.filter((x) => x.name !== w.name);
-                      setWorkspaces(next);
-                      saveJSON("aip.workspaces", next);
-                    }}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-        <div className="sidebar-section-label">Save workspace</div>
-        <div className="workspace-save">
-          <input
-            value={workspaceName}
-            onChange={(e) => setWorkspaceName(e.target.value)}
-            placeholder="Workspace name"
-            aria-label="Workspace name"
-            onKeyDown={(e) => { if (e.key === "Enter") saveWorkspace(); }}
-          />
-          <button type="button" onClick={saveWorkspace} disabled={!workspaceName.trim()}>
-            Save
-          </button>
-        </div>
-        <div className="sidebar-section-label">Appearance</div>
-        <div className="appearance-block">
-          <label>
-            <input
-              type="checkbox"
-              checked={highContrast}
-              onChange={(e) => setHighContrast(e.target.checked)}
-            />
-            High contrast
-          </label>
-          <select aria-label="Density" value={density} onChange={(e) => setDensity(e.target.value as DensityPref)}>
-            <option value="compact">Compact density</option>
-            <option value="standard">Standard density</option>
-            <option value="comfortable">Comfortable density</option>
-          </select>
-        </div>
         <div className="sidebar-bottom">
           <ShieldCheck size={16} />
           <div>
@@ -996,14 +851,25 @@ const toggleFavorite
           </div>
         </div>
       </aside>
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="nav-scrim"
+          aria-label="Close navigation"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
       <div className="main">
         <header className="topbar">
           <button
             type="button"
             className="icon-button"
-            aria-label={navCollapsed ? "Expand navigation" : "Collapse navigation"}
-            title={navCollapsed ? "Expand navigation (Ctrl+B)" : "Collapse navigation (Ctrl+B)"}
-            onClick={() => setNavCollapsed((c) => !c)}
+            aria-label="Toggle navigation"
+            title="Toggle navigation (Ctrl+B)"
+            onClick={() => {
+              if (window.matchMedia("(max-width: 900px)").matches) setMobileNavOpen(open => !open);
+              else setNavCollapsed((c) => !c);
+            }}
           >
             <PanelLeft size={16} />
           </button>
@@ -1013,137 +879,212 @@ const toggleFavorite
             <b>{page}</b>
           </div>
           <div className="top-actions">
-            <button type="button" className="toolbar-search" onClick={() => { setPalette(true); setPaletteIndex(0); }} aria-label="Search workspace">
-              <Search size={14} /> <span className="toolbar-search-text">Search…</span> <kbd>⌘ K</kbd>
-            </button>
-            <select
-              aria-label="API version"
-              value={spec?.id || ""}
-              onChange={(e) => setSpecId(e.target.value)}
-            >
-              {(data.specs || []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {s.version}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Environment"
-              value={environmentId}
-              onChange={(event) => setEnvironmentId(event.target.value)}
-            >
-              <option value="">Session environment</option>
-              {environmentProfiles.map(profile => (
-                <option key={profile.id} value={profile.id}>{profile.name}</option>
-              ))}
-            </select>
-            <button type="button" className="search-button global-search" onClick={() => {setPalette(true);setCommandIndex(0);}}>
-              <Search size={15} /> Search or command <kbd>⌘ K</kbd>
-            </button>
-            <button type="button" className="search-button" aria-label="Search knowledge"
-              onClick={() => setKnowledgeOpen(true)}>
-              <BookOpen size={15} /> Knowledge
-            </button>
-            <button type="button" className="search-button" aria-label="Integration health"
-              title={`${enabledIntegrations} of ${integrationRows.length} integrations enabled`}
-              onClick={() => setPage("Integration Hub")}>
-              <Gauge size={15} /> <span>{enabledIntegrations}/{integrationRows.length}</span>
-            </button>
-            <button type="button" className="search-button" aria-label="Notifications" aria-expanded={notificationsOpen}
-              onClick={() => setNotificationsOpen(open => !open)}>
-              <Bell size={15} /> {unread > 0 && <span className="unread-count">{unread}</span>}
-            </button>
-            {notificationsOpen && (
-              <div className="notification-popover" role="dialog" aria-label="Notifications">
-                <div className="notification-popover-header">
-                  <div><b>Notifications</b><small>{unread} unread</small></div>
-                  <button type="button" onClick={() => {setNotificationsOpen(false);setPage("Monitoring");}}>Open inbox</button>
-                </div>
-                {notifications.length ? (
-                  <div className="notification-list">
-                    {notifications.slice(0, 8).map((notification, index) => {
-                      const read = notification.readAt || notification.read_at;
-                      return <div className={"notification-item" + (!read ? " unread" : "")} key={notification.id || index}>
-                        <div>
-                          <b>{notification.title || "Workspace notification"}</b>
-                          <p>{notification.body || "Open Monitoring for delivery details."}</p>
-                          <small>{notification.created_at || notification.createdAt || ""}</small>
-                        </div>
-                        {!read && <button type="button" onClick={() => {
-                          void post("/notifications/" + notification.id + "/read", {}).then(() => {
-                            setNotifications(current => current.map(item => item.id === notification.id ? {...item, read_at: new Date().toISOString()} : item));
-                            setUnread(count => Math.max(0, count - 1));
-                          });
-                        }}>Mark read</button>}
-                      </div>;
-                    })}
-                  </div>
-                ) : <div className="empty compact-empty"><Bell size={20} /><p>No notifications yet. Scheduled reports and alert episodes will appear here.</p></div>}
-              </div>
-            )}
-            <select className="theme-select" aria-label="Theme" value={theme} onChange={event => setTheme(event.target.value as ThemePref)}>
-              <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
-            </select>
-            <select className="density-select" aria-label="Workspace density" value={density} onChange={event => setDensity(event.target.value as DensityPref)}>
-              <option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="standard">Standard</option>
-            </select>
             <button
               type="button"
-              className="search-button"
+              className="search-button global-search"
+              onClick={() => { setPalette(true); setPaletteIndex(0); setCommandIndex(0); }}
+              aria-label="Search workspace"
+            >
+              <Search size={15} /> <span className="toolbar-search-text">Search</span> <kbd>⌘ K</kbd>
+            </button>
+            <div className="top-menu">
+              <button
+                type="button"
+                className="search-button"
+                aria-haspopup="dialog"
+                aria-expanded={workspaceMenuOpen}
+                onClick={() => { setWorkspaceMenuOpen(open => !open); setUserMenuOpen(false); }}
+              >
+                <Settings size={15} /> <span className="top-action-label">Workspace</span> <ChevronDown size={13} />
+              </button>
+              {workspaceMenuOpen && (
+                <div className="top-menu-popover workspace-menu" role="dialog" aria-label="Workspace controls">
+                  <div className="menu-section">
+                    <h3>Working context</h3>
+                    <label className="menu-field">
+                      <span>API version</span>
+                      <select
+                        aria-label="API version"
+                        value={spec?.id || ""}
+                        onChange={(e) => setSpecId(e.target.value)}
+                      >
+                        <option value="">No API selected</option>
+                        {(data.specs || []).map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} · {s.version}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="menu-field">
+                      <span>Session environment</span>
+                      <select
+                        aria-label="Environment"
+                        value={environmentId}
+                        onChange={(event) => setEnvironmentId(event.target.value)}
+                      >
+                        <option value="">Session environment</option>
+                        {environmentProfiles.map(profile => (
+                          <option key={profile.id} value={profile.id}>{profile.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="menu-field">
+                      <span>Project</span>
+                      <select
+                        id="ctx-project"
+                        value={context.project}
+                        onChange={(e) => updateContext({ project: e.target.value })}
+                        title="Working context — stored locally only, not synced"
+                      >
+                        <option value="">All projects</option>
+                        {selectOptions(projectOptions, context.project).map((p) => (
+                          <option key={p || "all"} value={p}>{p || "All projects"}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="menu-field">
+                      <span>Environment</span>
+                      <select
+                        id="ctx-env"
+                        value={context.environment}
+                        onChange={(e) => updateContext({ environment: e.target.value })}
+                        title="Working context — stored locally only, not synced"
+                      >
+                        <option value="">All environments</option>
+                        {selectOptions(environmentOptions, context.environment).map((e) => (
+                          <option key={e || "all"} value={e}>{e || "All environments"}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="menu-field">
+                      <span>Application</span>
+                      <select
+                        aria-label="Application"
+                        value={context.application}
+                        onChange={(e) => updateContext({ application: e.target.value })}
+                      >
+                        <option value="">All applications</option>
+                        {selectOptions(applicationOptions, context.application).map((a) => (
+                          <option key={a || "all"} value={a}>{a || "All applications"}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="menu-note">Stored locally only — never synced or sent to providers.</p>
+                  </div>
+                  <div className="menu-section">
+                    <h3>Saved workspaces</h3>
+                    {workspaces.length > 0 ? (
+                      <div className="workspace-menu-list">
+                        {workspaces.map((w) => (
+                          <div key={w.name} className="workspace-menu-row">
+                            <button type="button" onClick={() => { applyWorkspace(w); setWorkspaceMenuOpen(false); }}>
+                              <LayoutDashboard size={14} /> <span>{w.name}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={"Delete workspace " + w.name}
+                              onClick={() => {
+                                const next = workspaces.filter((x) => x.name !== w.name);
+                                setWorkspaces(next);
+                                saveJSON("aip.workspaces", next);
+                              }}
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="menu-note">No saved workspaces yet.</p>}
+                    <div className="workspace-save-inline">
+                      <input
+                        value={workspaceName}
+                        onChange={(e) => setWorkspaceName(e.target.value)}
+                        placeholder="Workspace name"
+                        aria-label="Workspace name"
+                        onKeyDown={(e) => { if (e.key === "Enter") saveWorkspace(); }}
+                      />
+                      <button type="button" onClick={saveWorkspace} disabled={!workspaceName.trim()}>
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="search-button icon-action"
+              aria-label="Integration health"
+              title={`${enabledIntegrations} of ${integrationRows.length} integrations enabled`}
+              onClick={() => goTo("Integration Hub")}
+            >
+              <Gauge size={15} /> <span className="top-action-label">{enabledIntegrations}/{integrationRows.length}</span>
+            </button>
+            <button
+              type="button"
+              className="search-button icon-action"
+              aria-label="Notifications"
+              aria-expanded={notificationsOpen}
+              onClick={() => setNotificationsOpen(open => !open)}
+            >
+              <Bell size={15} /> {unread > 0 && <span className="unread-count">{unread}</span>}
+            </button>
+            <button
+              type="button"
+              className="search-button icon-action"
               aria-label={intelligenceOpen ? "Hide intelligence panel" : "Show intelligence panel"}
               title={intelligenceOpen ? "Hide intelligence panel" : "Show intelligence panel"}
               onClick={() => setIntelligenceOpen(!intelligenceOpen)}
             >
               {intelligenceOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
             </button>
-            <span className="avatar small" title={user.name}>
-              {user.name.slice(0, 2).toUpperCase()}
-            </span>
-            <div className="toolbar-context">
-              <label htmlFor="ctx-project">Project</label>
-              <select
-                id="ctx-project"
-                value={context.project}
-                onChange={(e) => updateContext({ project: e.target.value })}
-                title="Working context — stored locally only, not synced"
+            <div className="top-menu">
+              <button
+                type="button"
+                className="user-menu-button"
+                aria-haspopup="dialog"
+                aria-expanded={userMenuOpen}
+                onClick={() => { setUserMenuOpen(open => !open); setWorkspaceMenuOpen(false); }}
               >
-                <option value="">All projects</option>
-                {selectOptions(projectOptions, context.project).map((p) => (
-                  <option key={p || "all"} value={p}>{p || "All projects"}</option>
-                ))}
-              </select>
+                <span className="avatar small">{user.name.slice(0, 2).toUpperCase()}</span>
+                <span className="toolbar-user-name">{user.name}</span>
+                <ChevronDown size={13} />
+              </button>
+              {userMenuOpen && (
+                <div className="top-menu-popover user-menu" role="dialog" aria-label="User and appearance controls">
+                  <div className="menu-section">
+                    <h3>{user.name}</h3>
+                    <label className="menu-field">
+                      <span>Theme</span>
+                      <select className="theme-select" aria-label="Theme" value={theme} onChange={event => setTheme(event.target.value as ThemePref)}>
+                        <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+                      </select>
+                    </label>
+                    <label className="menu-field">
+                      <span>Density</span>
+                      <select className="density-select" aria-label="Workspace density" value={density} onChange={event => setDensity(event.target.value as DensityPref)}>
+                        <option value="compact">Compact</option><option value="standard">Standard</option><option value="comfortable">Comfortable</option>
+                      </select>
+                    </label>
+                    <label className="menu-check">
+                      <input
+                        type="checkbox"
+                        checked={highContrast}
+                        onChange={(e) => setHighContrast(e.target.checked)}
+                      />
+                      High contrast
+                    </label>
+                  </div>
+                  <div className="menu-section menu-section-last">
+                    <button type="button" className="menu-logout" onClick={logout}>
+                      <LogOut size={15} /> Log out
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="toolbar-context">
-              <label htmlFor="ctx-env">Environment</label>
-              <select
-                id="ctx-env"
-                value={context.environment}
-                onChange={(e) => updateContext({ environment: e.target.value })}
-                title="Working context — stored locally only, not synced"
-              >
-                <option value="">All environments</option>
-                {selectOptions(environmentOptions, context.environment).map((e) => (
-                  <option key={e || "all"} value={e}>{e || "All environments"}</option>
-                ))}
-              </select>
-            </div>
-            <button className="search-button" aria-label="Search knowledge"
-              onClick={() => goTo("Knowledge")}>
-              <BookOpen size={15} /> Knowledge
-            </button>
-            <span className="toolbar-user">
-              <span className="avatar small">
-                {user.name.slice(0, 2).toUpperCase()}
-              </span>
-              <span className="toolbar-user-name">{user.name}</span>
-            </span>
-            <button
-              type="button"
-              aria-label="Log out"
-              onClick={logout}
-            >
-              <LogOut size={16} />
-            </button>
           </div>
         </header>
         <div className="workspace-body">
@@ -1493,7 +1434,7 @@ function Login({ onLogin }: { onLogin: (u: Row) => void }) {
                 }).toString(),
               });
               resetCsrf();
-              onLogin(await request("/me"));
+              onLogin(await request("/session"));
             } catch (error) {
               setError(error instanceof Error ? error.message : "Sign-in failed. Check your username and password and try again.");
             } finally {

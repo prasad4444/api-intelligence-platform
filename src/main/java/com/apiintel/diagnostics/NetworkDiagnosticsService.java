@@ -157,8 +157,8 @@ public class NetworkDiagnosticsService {
     var locations = new ArrayList<String>();
     String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
     if (os.contains("win")) {
-      for (String base : List.of(env.apply("ProgramFiles"), env.apply("ProgramFiles(x86)"),
-          env.apply("LOCALAPPDATA"))) {
+      for (String base : new String[] {env.apply("ProgramFiles"), env.apply("ProgramFiles(x86)"),
+          env.apply("LOCALAPPDATA")}) {
         if (base == null) continue;
         locations.add(base + "\\Google\\Chrome\\Application\\chrome.exe");
         locations.add(base + "\\Microsoft\\Edge\\Application\\msedge.exe");
