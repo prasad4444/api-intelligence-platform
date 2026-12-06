@@ -15,6 +15,7 @@ import AiDraftReview, { supportsChat } from "./AiDraftReview";
 import ContractCompare from "./ContractCompare";
 import { listOperations } from "./endpoint-model";
 import TestGeneration from "./TestGeneration";
+import BranchRunPanel from "./BranchRunPanel";
 import { exportDrawio, importDrawio } from "./drawio";
 import { parseCurl, snippet as makeSnippet, safeRegex } from "./request-tools";
 import { useState, useEffect, useMemo, useRef, useDeferredValue } from "react";
@@ -462,6 +463,7 @@ export function TestLibrary({ data, spec, run, edit, reload }: PageProps) {
               Run selected ({selectedIds.length})
             </button>
           </div>
+          <BranchRunPanel caseIds={selectedIds} baseUrl={base} />
           <p className="muted">
             Generated cases are editable drafts. Review payloads, boundary
             values and expected statuses before execution. Regeneration
