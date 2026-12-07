@@ -28,7 +28,7 @@ export function UtilityBrowser() {
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
   const [restored, setRestored] = useState(false);
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tab = tabs[active] ?? tabs[0];
   const page = tab?.history[tab.index];
 
