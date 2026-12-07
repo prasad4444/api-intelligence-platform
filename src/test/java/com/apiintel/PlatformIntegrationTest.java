@@ -262,7 +262,7 @@ class PlatformIntegrationTest {
   void authenticatedResourcesAndAudit() throws Exception {
     for (String kind : RecordStore.KINDS)
       if (!Set.of("ai-drafts", "ai-checks", "connections", "captured-requests", "discovery-sessions",
-          "browser-ui-operations", "browser-ui-runs", "private-host-approvals", "repository-roots", "branch-runs").contains(kind))
+          "browser-ui-operations", "browser-ui-runs", "private-host-approvals", "repository-roots", "branch-runs", "browser-tabs").contains(kind))
         mvc.perform(get("/api/records/" + kind)).andExpect(status().isOk());
     mvc.perform(get("/api/records/ai-drafts")).andExpect(status().isBadRequest());
     mvc.perform(get("/api/records/connections")).andExpect(status().isBadRequest());

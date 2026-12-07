@@ -50,6 +50,7 @@ public class RecordStore {
     "connector-versions",
     "repository-roots",
     "branch-runs",
+    "browser-tabs",
     "playbooks",
     "cost-limits",
     // Admin-approved private hosts (F-SEC-01 / ADR-01). Blocked from the
