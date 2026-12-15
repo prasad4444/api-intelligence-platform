@@ -1,0 +1,3 @@
+check Java 17
+review the pom
+verify the rule

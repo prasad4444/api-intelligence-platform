@@ -1,0 +1,7 @@
+java.version=11
+java.version=17
+use Java 17
+check the pom
+check the tests
+read the rule
+run Maven verify

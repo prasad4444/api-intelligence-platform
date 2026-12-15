@@ -1,0 +1,10 @@
+[
+  {
+    "id": "PROJECT-JAVA-17",
+    "property": "java.version",
+    "from": "11",
+    "to": "17",
+    "rationale": "Bring the sample project's Java version in line with its Java 17 baseline",
+    "source": "migration-policy.md"
+  }
+]
