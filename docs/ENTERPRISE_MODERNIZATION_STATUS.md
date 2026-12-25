@@ -29,3 +29,15 @@ Branch: `feat/enterprise-platform-modernization`. No PR, no merge.
   Branch CI (`.github/workflows/verify.yml`) is the verification gate. JaCoCo 80% gate in pom.xml
   may fail until coverage is measured on CI.
 - H2 still present in pom.xml (pre-existing); removal needs CI-verified change, not done blind.
+
+## Phase 6 (continued)
+- CI: verify.yml now also triggers on feat/enterprise-platform-modernization (previously main/PR only,
+  so this branch had NO CI). Branch CI is the build/test gate; no Java/Maven in authoring env.
+- UI wired into App.tsx nav/routing: Pipeline Designer (drag-drop canvas, validate/run via API),
+  JUnit Studio, BDD Studio, Platform Admin (access grants UI).
+- Devin adapter: official api.devin.ai/v1 sessions API, honest unconfigured failure, approval-gated writes.
+- OAuth scaffolding: authorization-code + PKCE, single-use state, SSRF-guarded provider URLs,
+  token returned once for vault storage, never logged.
+- Multi-user admin API + V9 platform_access_grants (SQLite/JdbcTemplate), ADMIN_USERS enforced.
+- Still not live-verified: Devin/OAuth/connectors need user credentials; generated tests remain
+  proposals until compile/execute/approve; existing auth accounts unchanged (grants complement them).

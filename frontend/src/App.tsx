@@ -58,6 +58,10 @@ const GitHubPage = lazy(() => import("./pages").then(module => ({ default: modul
 const Admin = lazy(() => import("./pages").then(module => ({ default: module.Admin })));
 const ConnectionStudio = lazy(() => import("./ConnectionStudio").then(module => ({ default: module.ConnectionStudio })));
 const KnowledgeTab = lazy(() => import("./Monitoring").then(module => ({ default: module.KnowledgeTab })));
+const PipelineDesigner = lazy(() => import("./platform/EnterprisePages").then(m => ({ default: m.PipelineDesigner })));
+const JUnitStudio = lazy(() => import("./platform/EnterprisePages").then(m => ({ default: m.JUnitStudio })));
+const BddStudio = lazy(() => import("./platform/EnterprisePages").then(m => ({ default: m.BddStudio })));
+const PlatformAdmin = lazy(() => import("./platform/EnterprisePages").then(m => ({ default: m.PlatformAdmin })));
 const Monitoring = lazy(() => import("./Monitoring").then(module => ({ default: module.Monitoring })));
 class ModuleErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error?: Error }> {
   state: { error?: Error } = {};
@@ -167,7 +171,8 @@ const NAV_GROUPS: { studio: string; pages: { key: string; Icon: IconType }[] }[]
       { key: "Dev Utilities", Icon: Wrench },
     ],
   },
-  { studio: "Quality", pages: [{ key: "Test Library", Icon: FlaskConical }] },
+  { studio: "Quality", pages: [{ key: "Test Library", Icon: FlaskConical }, { key: "JUnit Studio", Icon: FlaskConical }, { key: "BDD Studio", Icon: FlaskConical }] },
+  { studio: "Pipelines", pages: [{ key: "Pipeline Designer", Icon: Network }] },
   {
     studio: "System Design",
     pages: [
@@ -192,7 +197,7 @@ const NAV_GROUPS: { studio: string; pages: { key: string; Icon: IconType }[] }[]
       { key: "Network Diagnostics", Icon: Stethoscope },
     ],
   },
-  { studio: "Administration", pages: [{ key: "Admin", Icon: Settings }] },
+  { studio: "Administration", pages: [{ key: "Admin", Icon: Settings }, { key: "Platform Admin", Icon: ShieldCheck }] },
 ];
 const FLAT_NAV = NAV_GROUPS.flatMap((g) =>
   g.pages.map((p) => ({ ...p, studio: g.studio })),
@@ -246,6 +251,10 @@ const descriptions: Record<string, string> = {
     "Compare over time, schedule reports, alert on what matters, investigate with AI.",
   Knowledge: "Search past resolutions, incidents and chats — with sources.",
   Admin: "Access policies, encrypted secrets and traceable changes.",
+  "Pipeline Designer": "Visual DAG pipelines with approval and quality gates.",
+  "JUnit Studio": "Repository-aware JUnit generation for the application repo.",
+  "BDD Studio": "Executable BDD generation for the separate BDD repo.",
+  "Platform Admin": "Multi-user access grants and connector OAuth.",
 };
 const pageKinds: Record<string, string[]> = {
   Dashboard: ["tests", "runs", "stories", "integrations", "events", "connections", "ai-drafts", "report-definitions", "investigations", "alert-rules", "environments"],
@@ -265,6 +274,10 @@ const pageKinds: Record<string, string[]> = {
   GitHub: ["integrations", "connections"],
   Knowledge: [],
   Admin: [],
+  "Pipeline Designer": [],
+  "JUnit Studio": [],
+  "BDD Studio": [],
+  "Platform Admin": [],
 };
 export type WorkContext = {
   project: string;
@@ -1148,6 +1161,14 @@ const toggleFavorite
                 <NetworkDiagnostics {...props} />
                 ) : page === "Knowledge" ? (
                 <KnowledgeTab onOpenConversation={() => goTo("AI Copilot")} />
+            ) : page === "Pipeline Designer" ? (
+              <PipelineDesigner />
+            ) : page === "JUnit Studio" ? (
+              <JUnitStudio />
+            ) : page === "BDD Studio" ? (
+              <BddStudio />
+            ) : page === "Platform Admin" ? (
+              <PlatformAdmin />
             ) : (
               <Admin {...props} />
             )}

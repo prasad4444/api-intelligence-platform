@@ -14,7 +14,10 @@ public class PermissionGuard {
     if (auth != null && auth.isAuthenticated()) {
       auth.getAuthorities().forEach(a -> {
         String n = a.getAuthority().replaceFirst("^ROLE_","");
-        try { out.add(Role.valueOf(n)); } catch (IllegalArgumentException ignored) {}
+        try { out.add(Role.valueOf(n)); } catch (IllegalArgumentException ignored) {
+          if (n.equals("TESTER")) out.add(Role.QA_ENGINEER);
+          else if (n.equals("REVIEWER")) out.add(Role.ENGINEERING_LEAD);
+        }
       });
       if (out.isEmpty()) out.add(Role.VIEWER);
     }
