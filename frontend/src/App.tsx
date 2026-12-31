@@ -62,6 +62,7 @@ const PipelineDesigner = lazy(() => import("./platform/EnterprisePages").then(m 
 const JUnitStudio = lazy(() => import("./platform/EnterprisePages").then(m => ({ default: m.JUnitStudio })));
 const BddStudio = lazy(() => import("./platform/EnterprisePages").then(m => ({ default: m.BddStudio })));
 const PlatformAdmin = lazy(() => import("./platform/EnterprisePages").then(m => ({ default: m.PlatformAdmin })));
+const DeveloperStudio = lazy(() => import("./platform/DeveloperStudio").then(m => ({ default: m.DeveloperStudio })));
 const Monitoring = lazy(() => import("./Monitoring").then(module => ({ default: module.Monitoring })));
 class ModuleErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error?: Error }> {
   state: { error?: Error } = {};
@@ -160,6 +161,7 @@ applyThemeClasses(storedTheme, storedDensity, storedHc);
 type IconType = ComponentType<{ size?: number | string; className?: string }>;
 const NAV_GROUPS: { studio: string; pages: { key: string; Icon: IconType }[] }[] = [
   { studio: "Home", pages: [{ key: "Dashboard", Icon: LayoutDashboard }] },
+  { studio: "Developer Studio", pages: [{ key: "Story Workspace", Icon: LayoutDashboard }] },
   {
     studio: "Development",
     pages: [
@@ -230,6 +232,7 @@ const QUICK_NAV: Record<string, string> = {
 };
 const descriptions: Record<string, string> = {
   Dashboard: "Engineering Home — your delivery health, connected.",
+  "Story Workspace": "One story, one workspace, one delivery pipeline.",
   "API Workspace": "Design, review and evolve your API contracts.",
   "Request Studio": "Build requests. Validate behavior. Ship with confidence.",
   "Test Library": "Reusable cases with version history and execution evidence.",
@@ -1161,6 +1164,8 @@ const toggleFavorite
                 <NetworkDiagnostics {...props} />
                 ) : page === "Knowledge" ? (
                 <KnowledgeTab onOpenConversation={() => goTo("AI Copilot")} />
+            ) : page === "Story Workspace" ? (
+              <DeveloperStudio />
             ) : page === "Pipeline Designer" ? (
               <PipelineDesigner />
             ) : page === "JUnit Studio" ? (

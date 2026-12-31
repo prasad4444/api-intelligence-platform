@@ -1,0 +1,11 @@
+# Developer Studio — all data in MongoDB.
+# Copy values into your environment / application.yml. Never commit real secrets.
+spring:
+  data:
+    mongodb:
+      uri: ${DEVELOPER_STUDIO_MONGODB_URI:mongodb://localhost:27017/developer_studio}
+      database: ${DEVELOPER_STUDIO_MONGODB_DATABASE:developer_studio}
+developer-studio:
+  # Base64-encoded 32-byte AES-256 key. Required to save connector credentials;
+  # credential save fails closed when unset. Generate: openssl rand -base64 32
+  encryption-key: ${DEVELOPER_STUDIO_ENCRYPTION_KEY:}
