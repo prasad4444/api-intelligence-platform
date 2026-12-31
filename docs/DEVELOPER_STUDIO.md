@@ -290,28 +290,57 @@ Rules:
 
 ---
 
-## 4. UI navigation
+## 4. UI navigation — unified workspace + individual tool studios
+
+Developer Studio has two ways in, sharing the same MongoDB data, connectors,
+approvals and audit. The **unified Story Workspace** runs one story through
+the 12-step pipeline. Each **individual tool studio** is also usable on its
+own, without a story; linking a story/run is optional and simply attaches
+the tool run to that story's evidence.
 
 ```text
 Developer Studio
-├── Dashboard            My stories, waiting approvals, blocked/failed runs,
-│                        connector health (configured / manual / not verified)
-├── Stories
-│   ├── Story list       Filter by component, status, assignee, source
-│   └── Story detail     Timeline of runs/steps/approvals/artifacts;
-│                        acceptance criteria; current gate and next action
-├── Runs
-│   ├── Run detail       12-step pipeline view, per-step attempts, evidence
-│   └── Step detail      Inputs, outputs, connector mode used, error/reason
-├── Approvals            Inbox of pending approvals with bound hash/version
-│                        shown; approve/reject with reason
-├── Components           Registry list/detail (§3), per-component stories
-├── Deployments          Environment view: what version is where, rollback refs
-├── Connectors           Per-tool setup status (§5), capability modes,
-│                        "not verified" badges until exercised live
-├── Audit                Searchable append-only audit log (read-only)
-└── Settings             Profile, roles (admin), connection credentials (write-only; metadata only)
+├── Unified Story Workspace
+│   ├── Overview         Counts, selected-run progress, tool directory
+│   ├── My Work          Stories, acceptance criteria, start pipeline run
+│   └── Pipelines        12-step run view, transitions, evidence
+├── Plan
+│   └── Jira Studio      Story lookup/analysis, acceptance criteria, missing info
+├── Build
+│   ├── Swagger Studio   Contract view, diff, breaking-change detection
+│   ├── Postman Studio   Collection merge preview preserving auth/scripts
+│   ├── Stylus Studio    Context package, implementation plan/prompt
+│   ├── Devin/Copilot    Coding-agent prompt + approval gate (honest
+│   │                    unconfigured state; no fake live agent call)
+│   └── GitHub Studio    Component/repo, branch resolution, PR title/target,
+│                        never auto-merge
+├── Verify
+│   ├── JUnit Studio     Repo-native test plan/command/results recording
+│   └── BDD Studio       Feature/step reuse in the separate BDD repo
+├── Operate
+│   ├── Deployment       Environment/version, evidence VERIFIED /
+│   │                    USER_CONFIRMED / UNVERIFIED (never conflated)
+│   └── Splunk Studio    Baseline comparison, new error signatures
+└── System
+    ├── Connections      Each connector separate: capability, configured
+    │                    status, setup guidance; credentials encrypted in
+    │                    MongoDB `ds_connections`, no vault, secrets never
+    │                    collected in the browser or returned by any API
+    ├── Approvals        Fingerprint-bound approval inbox
+    └── Admin            Component registry
 ```
+
+Every individual studio page shows, in one shell: purpose, inputs,
+outputs/artifacts, approvals needed, live connection status (unconfigured
+is labelled honestly — no live call is claimed), an optional story/run
+link, and recent runs of that tool. Tool executions are recorded in
+MongoDB `ds_tool_runs` with summary + SHA-256 input/output hashes only
+(raw input/output and secrets are never stored), and audited. The tool
+catalog is served by `GET /api/developer-studio/tools`
+(`ToolRegistry`); standalone runs can be recorded with
+`POST /api/developer-studio/tools/{toolId}/runs`, and deployments can be
+recorded without a pipeline run via
+`POST /api/developer-studio/tools/deployment/record`.
 
 UI rules:
 
@@ -322,6 +351,8 @@ UI rules:
 - Approval screens show the bound hash/version and a diff/link to the exact
   content being approved — never just a title.
 - Destructive or gated actions require confirmation naming the exact target.
+- An individual studio must never present a manual/unconfigured step as a
+  completed live integration.
 
 ---
 
@@ -432,6 +463,7 @@ strings, and native booleans.
 | `ds_deployments` | Environment deployments, versions, evidence level | `runId` |
 | `ds_audit` | Append-only audit log (§5.3) | `createdAt` |
 | `ds_connections` | Connector credentials, encrypted fields only (below) | `tool` |
+| `ds_tool_runs` | Individual tool-studio runs (standalone or story/run-linked): tool, action, status, summary, input/output SHA-256 hashes only | `toolId` + `createdAt` (desc), `storyId`, `runId` |
 
 ### 7.1 Connection credentials (encrypted in MongoDB)
 

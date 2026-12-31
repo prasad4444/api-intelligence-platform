@@ -163,4 +163,27 @@ public final class Models {
             String recordedBy,
             String createdAt) {
     }
+
+    /**
+     * One use of an individual tool (see {@link ToolRegistry}), stored in the
+     * MongoDB {@code ds_tool_runs} collection. {@code storyId}, {@code runId}
+     * and {@code componentId} link the tool use back to the unified Story
+     * Workspace when it happened there, and are {@code null} for standalone
+     * use. Only the SHA-256 hashes of the input/output material are stored —
+     * never the raw input, output, or any secret they may contain.
+     */
+    public record ToolRun(
+            String id,
+            String toolId,
+            String action,
+            String status,
+            String storyId,
+            String runId,
+            String componentId,
+            String summary,
+            String inputHash,
+            String outputHash,
+            String actor,
+            String createdAt) {
+    }
 }

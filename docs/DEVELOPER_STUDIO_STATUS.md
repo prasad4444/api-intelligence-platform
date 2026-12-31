@@ -11,8 +11,8 @@ named in the architecture doc.
 | --- | --- |
 | Branch | `feat/developer-studio-unified-lifecycle` |
 | Base | `feat/enterprise-platform-modernization` at `c05a471` (contains `main` at `5444a2b`) |
-| This delivery | Docs (`DEVELOPER_STUDIO.md`, this file) + MongoDB persistence (`DeveloperStudioService` on `MongoTemplate`, `CredentialCrypto`, connection endpoints); previous relational schema files removed |
-| Persistence | **MongoDB only** — `ds_components`, `ds_stories`, `ds_runs`, `ds_steps`, `ds_approvals`, `ds_artifacts`, `ds_deployments`, `ds_audit`, `ds_connections` (indexes ensured at startup) |
+| This delivery | Individual tool studios (Jira/Swagger/Postman/Stylus/Devin-Copilot/GitHub/JUnit/BDD/Deployment/Splunk/Connections) organized Plan/Build/Verify/Operate/System alongside the unified Story Workspace; `ToolRegistry` + `ds_tool_runs` (summary + hashes only), standalone deployment recording; docs updated. Build/tests not run (no JDK/deps in authoring env; esbuild parse + model assertions passed) |
+| Persistence | **MongoDB only** — `ds_components`, `ds_stories`, `ds_runs`, `ds_steps`, `ds_approvals`, `ds_artifacts`, `ds_deployments`, `ds_audit`, `ds_connections`, `ds_tool_runs` (indexes ensured at startup) |
 | Credential storage | AES-256-GCM encrypted fields in MongoDB `ds_connections`; key from `developer-studio.encryption-key` / `DEVELOPER_STUDIO_ENCRYPTION_KEY`; save fails closed without a valid key; secrets never returned/logged/audited |
 | Build / tests / live MongoDB | **Not run** for this conversion — authored only, unverified |
 | Main build state | **Unverified** — no CI evidence on this branch |

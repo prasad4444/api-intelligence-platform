@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  NAV_GROUPS,
   STEPS,
+  TOOL_STUDIOS,
   classifyHint,
   evidenceLabel,
   evidenceTone,
@@ -8,6 +10,8 @@ import {
   progressPercent,
   stepLabel,
   stepTone,
+  toolById,
+  toolsInGroup,
 } from "./developer-studio-model";
 
 describe("STEPS", () => {
@@ -22,7 +26,7 @@ describe("STEPS", () => {
 
   it("starts at Jira analysis and ends at Splunk verification", () => {
     expect(STEPS[0]?.key).toBe("JIRA_ANALYSIS");
-    expect(STEPS[11]?.key).toBe("release");
+    expect(STEPS[11]?.key).toBe("SPLUNK_VERIFICATION");
   });
 });
 
@@ -121,7 +125,86 @@ describe("classifyHint", () => {
 
 describe("stepLabel", () => {
   it("resolves known keys and echoes unknown ones", () => {
-    expect(stepLabel("approval")).toBe("Approval");
+    expect(stepLabel("GITHUB_PR")).toBe("GitHub PR");
     expect(stepLabel("not-a-step")).toBe("not-a-step");
+  });
+});
+
+describe("TOOL_STUDIOS registry", () => {
+  it("has exactly 11 tools with unique ids and labels", () => {
+    expect(TOOL_STUDIOS).toHaveLength(11);
+    expect(new Set(TOOL_STUDIOS.map((t) => t.id)).size).toBe(11);
+    expect(new Set(TOOL_STUDIOS.map((t) => t.label)).size).toBe(11);
+  });
+
+  it("groups tools Plan / Build / Verify / Operate / System as specified", () => {
+    expect(toolsInGroup("Plan").map((t) => t.id)).toEqual(["jira"]);
+    expect(toolsInGroup("Build").map((t) => t.id)).toEqual([
+      "swagger",
+      "postman",
+      "stylus",
+      "coding-agent",
+      "github",
+    ]);
+    expect(toolsInGroup("Verify").map((t) => t.id)).toEqual(["junit", "bdd"]);
+    expect(toolsInGroup("Operate").map((t) => t.id)).toEqual(["deployment", "splunk"]);
+    expect(toolsInGroup("System").map((t) => t.id)).toEqual(["connections"]);
+  });
+
+  it("gives every tool purpose, inputs, outputs, approval and connector", () => {
+    for (const tool of TOOL_STUDIOS) {
+      expect(tool.purpose.length).toBeGreaterThan(0);
+      expect(tool.inputs.length).toBeGreaterThan(0);
+      expect(tool.outputs.length).toBeGreaterThan(0);
+      expect(tool.approval.length).toBeGreaterThan(0);
+      expect(tool.connector.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("maps tools to real pipeline steps, connections excepted", () => {
+    const stepKeys = new Set(STEPS.map((s) => s.key));
+    for (const tool of TOOL_STUDIOS) {
+      if (tool.id === "connections") expect(tool.stepKey).toBeUndefined();
+      else expect(stepKeys.has(tool.stepKey as string)).toBe(true);
+    }
+    expect(toolById("github")?.stepKey).toBe("GITHUB_PR");
+    expect(toolById("coding-agent")?.label).toBe("Devin/Copilot Studio");
+  });
+
+  it("toolById returns undefined for unknown ids", () => {
+    expect(toolById("nope")).toBeUndefined();
+    expect(toolById("")).toBeUndefined();
+  });
+});
+
+describe("NAV_GROUPS", () => {
+  it("keeps the unified workspace first and groups the studios", () => {
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual([
+      "Unified Story Workspace",
+      "Plan",
+      "Build",
+      "Verify",
+      "Operate",
+      "System",
+    ]);
+    expect(NAV_GROUPS[0]?.tabs).toEqual(["Overview", "My Work", "Pipelines"]);
+    expect(NAV_GROUPS[5]?.tabs).toEqual(["Connections Studio", "Approvals", "Admin"]);
+  });
+
+  it("contains every tool studio exactly once, with no duplicate tabs", () => {
+    const tabs = NAV_GROUPS.flatMap((g) => [...g.tabs]);
+    expect(new Set(tabs).size).toBe(tabs.length);
+    for (const tool of TOOL_STUDIOS) {
+      expect(tabs.filter((tab) => tab === tool.label)).toHaveLength(1);
+    }
+    // 5 unified/system tabs + 11 individual studios.
+    expect(tabs).toHaveLength(16);
+  });
+
+  it("places each studio under its registry group", () => {
+    for (const tool of TOOL_STUDIOS) {
+      const group = NAV_GROUPS.find((g) => (g.tabs as readonly string[]).includes(tool.label));
+      expect(group?.label).toBe(tool.group);
+    }
   });
 });

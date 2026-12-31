@@ -3,14 +3,18 @@ import type { FormEvent, ReactNode } from "react";
 import { post, request } from "../api";
 import type { Row } from "../api";
 import {
+  NAV_GROUPS,
   STEPS,
   classifyHint,
   evidenceLabel,
   evidenceTone,
   fingerprintShort,
   progressPercent,
+  stepLabel,
   stepTone,
+  toolById,
 } from "./developer-studio-model";
+import type { NavTab, ToolStudioDefinition } from "./developer-studio-model";
 import "./DeveloperStudio.css";
 
 /**
@@ -29,20 +33,14 @@ import "./DeveloperStudio.css";
  * with "/developer-studio/...".
  */
 
-const TABS = [
-  "Overview",
-  "My Work",
-  "Pipelines",
-  "Approvals",
-  "API Studio",
-  "Code",
-  "Quality",
-  "Operations",
-  "AI Studio",
-  "Connections",
-  "Admin",
-] as const;
-type Tab = (typeof TABS)[number];
+/**
+ * Navigation is grouped (see NAV_GROUPS in the model): the unified Story
+ * Workspace first, then each individual tool studio under
+ * Plan / Build / Verify / Operate / System. Tab is the union of all
+ * group tab labels, derived from the registry so nav and studios
+ * cannot drift apart.
+ */
+type Tab = NavTab;
 
 const TRANSITIONS = ["start", "complete", "block", "fail", "skip", "resume"] as const;
 type Transition = (typeof TRANSITIONS)[number];
@@ -66,7 +64,7 @@ function asRows(value: unknown): Row[] {
     );
   }
   const record = asRecord(value);
-  for (const key of ["items", "data", "results", "stories", "components", "runs", "approvals", "connectors"]) {
+  for (const key of ["items", "data", "results", "stories", "components", "runs", "approvals", "connectors", "toolRuns", "tool-runs"]) {
     const nested = record[key];
     if (Array.isArray(nested)) return asRows(nested);
   }
@@ -109,6 +107,53 @@ function parseJsonOrRaw(text: string): unknown {
     return text;
   }
 }
+
+/** Extract a string list from an untrusted result object, by candidate keys. */
+function stringListFromResult(raw: string, keys: string[]): string[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw) as unknown;
+  } catch {
+    return [];
+  }
+  const record = asRecord(parsed);
+  for (const key of keys) {
+    const value = record[key];
+    if (Array.isArray(value)) {
+      const items = value.map((item) => (typeof item === "string" ? item : prettyResult(item))).filter((item) => item.trim() !== "");
+      if (items.length > 0) return items;
+    }
+    if (typeof value === "string" && value.trim() !== "") {
+      return value.split("\n").map((line) => line.trim()).filter(Boolean);
+    }
+  }
+  return [];
+}
+
+/** Honest configured check for a connector row returned by the backend. */
+function connectorConfigured(connector: Row): boolean {
+  const status = field(connector, "status", "state");
+  return (
+    asRecord(connector)["configured"] === true ||
+    ["configured", "connected", "ready", "active"].includes(status.toLowerCase())
+  );
+}
+
+/** Name fragments used to match a tool studio to a backend connector row. */
+const CONNECTOR_TOKENS: Record<string, string[]> = {
+  jira: ["jira"],
+  swagger: ["swagger", "openapi"],
+  postman: ["postman"],
+  stylus: ["stylus"],
+  "coding-agent": ["devin", "copilot", "coding"],
+  github: ["github"],
+  junit: ["junit", "ci", "build"],
+  bdd: ["bdd"],
+  deployment: ["deploy", "ci"],
+  splunk: ["splunk"],
+  connections: [],
+};
 
 /* ------------------------------------------------------------------ */
 /* Small presentational helpers                                        */
@@ -236,6 +281,8 @@ export function DeveloperStudio() {
   const [runs, setRuns] = useState<Row[]>([]);
   const [approvals, setApprovals] = useState<Row[]>([]);
   const [connectors, setConnectors] = useState<Row[]>([]);
+  const [toolRuns, setToolRuns] = useState<Row[]>([]);
+  const [toolRunsError, setToolRunsError] = useState<string>("");
 
   const [selectedStoryId, setSelectedStoryId] = useState<string>("");
   const [selectedRunId, setSelectedRunId] = useState<string>("");
@@ -280,6 +327,7 @@ export function DeveloperStudio() {
     const secondary: Array<[string, string, (rows: Row[]) => void]> = [
       ["approvals", "/developer-studio/approvals", setApprovals],
       ["connectors", "/developer-studio/connectors", setConnectors],
+      ["tool-runs", "/developer-studio/tool-runs", setToolRuns],
     ];
     const secondaryResults = await Promise.allSettled(
       secondary.map(([, path]) => request(path) as Promise<unknown>),
@@ -291,6 +339,8 @@ export function DeveloperStudio() {
       if (result.status === "fulfilled") entry[2](asRows(result.value));
       else secondaryFailures.push(`${entry[0]} (${errorMessage(result.reason)})`);
     });
+    const toolRunFailure = secondaryFailures.find((failure) => failure.startsWith("tool-runs"));
+    setToolRunsError(toolRunFailure ?? "");
     setSecondaryError(
       secondaryFailures.length > 0
         ? `Could not load ${secondaryFailures.join(", ")}. Those panels show empty states, not live data.`
@@ -356,12 +406,31 @@ export function DeveloperStudio() {
     }
   }
 
-  async function runTool(key: string, path: string, payload: Record<string, unknown>) {
+  /** Append the explicitly selected story/run so the backend can record the tool run against them. */
+  function withToolContext(path: string): string {
+    const params = new URLSearchParams();
+    if (selectedStoryId) params.set("storyId", selectedStoryId);
+    if (selectedRunId) params.set("runId", selectedRunId);
+    const query = params.toString();
+    return query ? `${path}${path.includes("?") ? "&" : "?"}${query}` : path;
+  }
+
+  async function refreshToolRuns() {
+    try {
+      setToolRuns(asRows((await request("/developer-studio/tool-runs")) as unknown));
+      setToolRunsError("");
+    } catch (error) {
+      setToolRunsError(`tool-runs (${errorMessage(error)})`);
+    }
+  }
+
+  async function runTool(key: string, path: string, payload: Record<string, unknown>, withContext = true) {
     setBusy(key);
     setToolErrors((prev) => ({ ...prev, [key]: "" }));
     try {
-      const result = (await post(path, payload)) as unknown;
+      const result = (await post(withContext ? withToolContext(path) : path, payload)) as unknown;
       setToolResults((prev) => ({ ...prev, [key]: prettyResult(result) }));
+      void refreshToolRuns();
     } catch (error) {
       setToolErrors((prev) => ({ ...prev, [key]: errorMessage(error) }));
       setToolResults((prev) => ({ ...prev, [key]: "" }));
@@ -480,11 +549,14 @@ export function DeveloperStudio() {
     const ok = await submit(
       "record-deployment",
       () =>
-        post(`/developer-studio/runs/${encodeURIComponent(deployForm["runId"] ?? (selectedRun ? rowId(selectedRun) : ""))}/deployment`, {
+        post("/developer-studio/tools/deployment/record", {
           environment: deployForm["environment"] ?? "",
           version: deployForm["version"] ?? "",
           evidence: deployForm["evidence"] ?? "UNVERIFIED",
           detail: deployForm["evidenceDetail"] ?? "",
+          // Standalone: a pipeline run and story link are both optional.
+          runId: (deployForm["runId"] ?? selectedRunId) || undefined,
+          storyId: selectedStoryId || undefined,
         }) as Promise<unknown>,
       "Deployment recorded with the evidence kind you selected.",
     );
@@ -586,6 +658,33 @@ export function DeveloperStudio() {
           ) : (
             <p>Select a story in My Work to see routing hints and start a run.</p>
           )}
+        </section>
+        <section className="ds-card" style={{ marginTop: 16 }}>
+          <h2>Individual tool studios</h2>
+          <p>
+            The unified Story Workspace above runs a story end to end. Each tool also has its own
+            separate studio below — use one on its own, optionally linked to the selected story/run,
+            without starting a pipeline.
+          </p>
+          <div className="ds-tool-directory">
+            {NAV_GROUPS.filter((group) => group.label !== "Unified Story Workspace").map((group) => (
+              <div key={group.label} className="ds-tool-directory-group">
+                <h3>{group.label}</h3>
+                <div className="ds-row">
+                  {group.tabs.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="ds-btn ds-btn-secondary ds-btn-small"
+                      onClick={() => setTab(name)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
       </>
     );
@@ -807,7 +906,7 @@ export function DeveloperStudio() {
             </div>
             <div className="ds-field">
               <label htmlFor="approval-step">Step</label>
-              <select id="approval-step" className="ds-select" value={approvalForm["stepKey"] ?? "approval"} onChange={(event) => set("stepKey")(event.target.value)}>
+              <select id="approval-step" className="ds-select" value={approvalForm["stepKey"] ?? "SWAGGER_CHANGE"} onChange={(event) => set("stepKey")(event.target.value)}>
                 {STEPS.map((step) => (
                   <option key={step.key} value={step.key}>{step.label}</option>
                 ))}
@@ -882,44 +981,47 @@ export function DeveloperStudio() {
     );
   }
 
-  function renderApiStudio() {
+  function contractDiffPanel() {
     return (
-      <div className="ds-grid-wide">
-        <ToolPanel
-          title="Contract diff"
-          description="Paste the old and new Swagger/OpenAPI documents. The backend reports added, removed and changed operations — breaking changes should block the contract step until reviewed."
-          buttonLabel="Diff contracts"
-          busy={busy === "contract-diff"}
-          result={toolResults["contract-diff"] ?? ""}
-          error={toolErrors["contract-diff"] ?? ""}
-          onRun={() =>
-            void runTool("contract-diff", "/developer-studio/tools/contract-diff", {
-              oldText: toolField("contractOld"),
-              newText: toolField("contractNew"),
-            })
-          }
-        >
-          <Field id="contract-old" label="Old contract" textarea mono value={toolField("contractOld")} onChange={setToolField("contractOld")} placeholder="Example: paste the previous swagger.yaml / openapi.json here" />
-          <Field id="contract-new" label="New contract" textarea mono value={toolField("contractNew")} onChange={setToolField("contractNew")} placeholder="Example: paste the proposed swagger.yaml / openapi.json here" />
-        </ToolPanel>
-        <ToolPanel
-          title="Postman merge"
-          description="Merge a generated Postman collection into the existing one. Existing hand-written requests and tests should be preserved; review the merged output before committing it."
-          buttonLabel="Merge collections"
-          busy={busy === "postman-merge"}
-          result={toolResults["postman-merge"] ?? ""}
-          error={toolErrors["postman-merge"] ?? ""}
-          onRun={() =>
-            void runTool("postman-merge", "/developer-studio/tools/postman-merge", {
-              existingJson: toolField("postmanExisting"),
-              generatedJson: toolField("postmanGenerated"),
-            })
-          }
-        >
-          <Field id="postman-existing" label="Existing collection JSON" textarea mono value={toolField("postmanExisting")} onChange={setToolField("postmanExisting")} placeholder='Example: {"info": {"name": "Payments"}, "item": []}' />
-          <Field id="postman-generated" label="Generated collection JSON" textarea mono value={toolField("postmanGenerated")} onChange={setToolField("postmanGenerated")} placeholder='Example: {"info": {"name": "Payments (generated)"}, "item": []}' />
-        </ToolPanel>
-      </div>
+      <ToolPanel
+        title="Contract diff"
+        description="Paste the old and new Swagger/OpenAPI documents. The backend reports added, removed and changed operations — breaking changes should block the contract step until reviewed."
+        buttonLabel="Diff contracts"
+        busy={busy === "contract-diff"}
+        result={toolResults["contract-diff"] ?? ""}
+        error={toolErrors["contract-diff"] ?? ""}
+        onRun={() =>
+          void runTool("contract-diff", "/developer-studio/tools/contract-diff", {
+            oldText: toolField("contractOld"),
+            newText: toolField("contractNew"),
+          })
+        }
+      >
+        <Field id="contract-old" label="Old contract" textarea mono value={toolField("contractOld")} onChange={setToolField("contractOld")} placeholder="Example: paste the previous swagger.yaml / openapi.json here" />
+        <Field id="contract-new" label="New contract" textarea mono value={toolField("contractNew")} onChange={setToolField("contractNew")} placeholder="Example: paste the proposed swagger.yaml / openapi.json here" />
+      </ToolPanel>
+    );
+  }
+
+  function postmanMergePanel() {
+    return (
+      <ToolPanel
+        title="Postman merge"
+        description="Merge a generated Postman collection into the existing one. Existing hand-written requests and tests should be preserved; review the merged output before committing it."
+        buttonLabel="Merge collections"
+        busy={busy === "postman-merge"}
+        result={toolResults["postman-merge"] ?? ""}
+        error={toolErrors["postman-merge"] ?? ""}
+        onRun={() =>
+          void runTool("postman-merge", "/developer-studio/tools/postman-merge", {
+            existingJson: toolField("postmanExisting"),
+            generatedJson: toolField("postmanGenerated"),
+          })
+        }
+      >
+        <Field id="postman-existing" label="Existing collection JSON" textarea mono value={toolField("postmanExisting")} onChange={setToolField("postmanExisting")} placeholder='Example: {"info": {"name": "Payments"}, "item": []}' />
+        <Field id="postman-generated" label="Generated collection JSON" textarea mono value={toolField("postmanGenerated")} onChange={setToolField("postmanGenerated")} placeholder='Example: {"info": {"name": "Payments (generated)"}, "item": []}' />
+      </ToolPanel>
     );
   }
 
@@ -952,50 +1054,171 @@ export function DeveloperStudio() {
     );
   }
 
-  function promptPanel(idPrefix: string) {
+  /**
+   * Shared prompt builder, parameterised per studio so Stylus and
+   * Devin/Copilot keep separate inputs/results instead of sharing state.
+   */
+  function promptPanel(
+    idPrefix: string,
+    variant: { keyPrefix: string; title: string; description: string; contextLabel: string; contextPlaceholder: string },
+  ) {
+    const k = variant.keyPrefix;
     return (
       <ToolPanel
-        title="Prompt builder"
-        description="Build a structured implementation prompt from the story and its acceptance criteria. The output is a draft for a human or coding agent to review — it is not proof that any code was written or tested."
+        title={variant.title}
+        description={variant.description}
         buttonLabel="Build prompt"
-        busy={busy === "prompt"}
-        result={toolResults["prompt"] ?? ""}
-        error={toolErrors["prompt"] ?? ""}
+        busy={busy === `${k}-prompt`}
+        result={toolResults[`${k}-prompt`] ?? ""}
+        error={toolErrors[`${k}-prompt`] ?? ""}
         onRun={() =>
-          void runTool("prompt", "/developer-studio/tools/prompt", {
-            storyKey: toolField("promptStoryKey") || (selectedStory ? field(selectedStory, "key") : ""),
-            title: toolField("promptTask"),
-            description: toolField("promptContext"),
+          void runTool(`${k}-prompt`, "/developer-studio/tools/prompt", {
+            storyKey: toolField(`${k}StoryKey`) || (selectedStory ? field(selectedStory, "key") : ""),
+            title: toolField(`${k}Task`),
+            description: toolField(`${k}Context`),
             acceptanceCriteria: (selectedStory ? field(selectedStory, "acceptanceCriteria") : "").split("\n").filter(Boolean),
           })
         }
       >
-        <Field id={`${idPrefix}-story-key`} label="Story key" mono value={toolField("promptStoryKey")} onChange={setToolField("promptStoryKey")} placeholder="Example: PAY-1234" hint={selectedStory ? `Selected story: ${field(selectedStory, "key")} — its acceptance criteria are included automatically.` : "Select a story in My Work to include its acceptance criteria automatically."} />
-        <Field id={`${idPrefix}-task`} label="Task" textarea value={toolField("promptTask")} onChange={setToolField("promptTask")} placeholder="Example: Implement the idempotency-key check in the payment creation endpoint." />
-        <Field id={`${idPrefix}-context`} label="Context / constraints" textarea value={toolField("promptContext")} onChange={setToolField("promptContext")} placeholder="Example: Java 21, Spring Boot; do not change the public contract; add BDD scenarios." />
+        <Field id={`${idPrefix}-story-key`} label="Story key" mono value={toolField(`${k}StoryKey`)} onChange={setToolField(`${k}StoryKey`)} placeholder="Example: PAY-1234" hint={selectedStory ? `Selected story: ${field(selectedStory, "key")} — its acceptance criteria are included automatically.` : "Link a story above to include its acceptance criteria automatically."} />
+        <Field id={`${idPrefix}-task`} label="Task" textarea value={toolField(`${k}Task`)} onChange={setToolField(`${k}Task`)} placeholder="Example: Implement the idempotency-key check in the payment creation endpoint." />
+        <Field id={`${idPrefix}-context`} label={variant.contextLabel} textarea value={toolField(`${k}Context`)} onChange={setToolField(`${k}Context`)} placeholder={variant.contextPlaceholder} />
       </ToolPanel>
     );
   }
 
-  function renderCode() {
+  /* --------------------- individual tool studios --------------------- */
+
+  /** Match a tool to a backend connector row by name fragments; undefined = not returned. */
+  function connectorFor(tool: ToolStudioDefinition): Row | undefined {
+    const tokens = CONNECTOR_TOKENS[tool.id] ?? [];
+    if (tokens.length === 0) return undefined;
+    return connectors.find((connector) => {
+      const haystack = [field(connector, "name"), field(connector, "id"), field(connector, "key"), field(connector, "type")]
+        .join(" ")
+        .toLowerCase();
+      return tokens.some((token) => haystack.includes(token));
+    });
+  }
+
+  function recentToolRuns(tool: ToolStudioDefinition): Row[] {
+    return toolRuns
+      .filter((run) => {
+        const name = field(run, "tool", "toolId", "toolName", "name").toLowerCase();
+        return name === tool.id || name === tool.label.toLowerCase() || name.includes(tool.id);
+      })
+      .slice(0, 5);
+  }
+
+  /**
+   * Shared shell for every individual studio: purpose, inputs, outputs,
+   * approvals, honest connection status, optional story/run link, the
+   * studio's own panels, then its recent standalone tool runs.
+   * Invoked as a plain function (not JSX) so child inputs never remount.
+   */
+  function ToolStudioShell(tool: ToolStudioDefinition, children: ReactNode) {
+    const connector = connectorFor(tool);
+    const configured = connector ? connectorConfigured(connector) : false;
+    const recent = recentToolRuns(tool);
     return (
       <>
-        <div className="ds-grid-wide">
-          {branchResolverPanel("code-branch")}
-          {promptPanel("code-prompt")}
-        </div>
+        <section className="ds-card ds-tool-shell">
+          <div className="ds-row-between">
+            <h2>{tool.label}</h2>
+            <span className="ds-row">
+              <Badge tone="info">{tool.group}</Badge>
+              {tool.stepKey ? <Badge tone="muted">Pipeline: {stepLabel(tool.stepKey)}</Badge> : null}
+              {tool.id === "connections" ? (
+                <Badge tone={connectors.length > 0 ? "info" : "warning"}>
+                  {connectors.length} connector{connectors.length === 1 ? "" : "s"} returned
+                </Badge>
+              ) : connector ? (
+                configured ? <Badge tone="success">connector configured</Badge> : <Badge tone="warning">connector not configured</Badge>
+              ) : (
+                <Badge tone="warning">connector not returned / unconfigured</Badge>
+              )}
+            </span>
+          </div>
+          <p>{tool.purpose}</p>
+          <div className="ds-tool-meta">
+            <div>
+              <h3>Inputs</h3>
+              <ul className="ds-tool-meta-list">
+                {tool.inputs.map((input) => <li key={input}>{input}</li>)}
+              </ul>
+            </div>
+            <div>
+              <h3>Outputs / artifacts</h3>
+              <ul className="ds-tool-meta-list">
+                {tool.outputs.map((output) => <li key={output}>{output}</li>)}
+              </ul>
+            </div>
+            <div>
+              <h3>Approvals needed</h3>
+              <p>{tool.approval}</p>
+            </div>
+            <div>
+              <h3>Connection status</h3>
+              <p>
+                {tool.id === "connections"
+                  ? connectors.length > 0
+                    ? "Each connector is listed separately below with its own state, exactly as returned by the backend."
+                    : "No connectors were returned by the backend, so none can be shown as configured."
+                  : connector
+                    ? `${field(connector, "name", "id", "key")} — ${configured ? "configured" : "not configured"}${field(connector, "status", "state") ? ` (status: ${field(connector, "status", "state")})` : ""}, as returned by the backend.`
+                    : `No ${tool.connector} connector was returned by the backend, so treat it as unconfigured — this studio does not claim a live connection.`}
+              </p>
+            </div>
+          </div>
+          <div className="ds-grid ds-tool-link">
+            <div className="ds-field">
+              <label htmlFor={`${tool.id}-link-story`}>Link to story (optional)</label>
+              <select
+                id={`${tool.id}-link-story`}
+                className="ds-select"
+                value={selectedStoryId}
+                onChange={(event) => setSelectedStoryId(event.target.value)}
+              >
+                {storyOptions}
+              </select>
+              <small>Shared across studios and the unified workspace; tool calls carry it so runs are recorded against the story.</small>
+            </div>
+            <div className="ds-field">
+              <label htmlFor={`${tool.id}-link-run`}>Link to pipeline run (optional)</label>
+              <select
+                id={`${tool.id}-link-run`}
+                className="ds-select"
+                value={selectedRunId}
+                onChange={(event) => setSelectedRunId(event.target.value)}
+              >
+                {runOptions}
+              </select>
+              <small>Leave empty to use this tool standalone, outside any pipeline run.</small>
+            </div>
+          </div>
+        </section>
+
+        <div style={{ marginTop: 16 }}>{children}</div>
+
         <section className="ds-card" style={{ marginTop: 16 }}>
-          <h2>Component repositories</h2>
-          {components.length === 0 ? (
-            <p>No components loaded, so no repositories can be listed. Create a component in Admin.</p>
+          <h2>Recent {tool.label} runs</h2>
+          {toolRunsError ? (
+            <p>Tool runs could not be loaded ({toolRunsError}), so recent runs cannot be shown — this does not mean none exist.</p>
+          ) : recent.length === 0 ? (
+            <p>No recent tool runs for this tool were returned by the backend.</p>
           ) : (
             <ul className="ds-list">
-              {components.map((component) => (
-                <li key={rowId(component)} className="ds-list-item">
-                  <span className="ds-item-title">{field(component, "name") || rowId(component)}</span>
-                  <div className="ds-item-meta ds-mono">
-                    repo: {field(component, "repoUrl") || "not returned"} · swagger: {field(component, "swaggerPath") || "not returned"} ·
-                    branch pattern: {field(component, "releaseBranchPattern") || "not returned"}
+              {recent.map((run) => (
+                <li key={rowId(run)} className="ds-list-item">
+                  <div className="ds-row-between">
+                    <span className="ds-item-title">{field(run, "action") || "tool run"}</span>
+                    {field(run, "state", "status") ? <StateBadge state={field(run, "state", "status")} /> : <Badge tone="muted">state not returned</Badge>}
+                  </div>
+                  <div className="ds-item-meta">
+                    {field(run, "summary", "detail") || "No summary returned."}
+                    {field(run, "storyId", "storyKey") ? <> · Story {field(run, "storyId", "storyKey")}</> : null}
+                    {field(run, "runId") ? <> · Run <span className="ds-mono">{field(run, "runId")}</span></> : null}
+                    {field(run, "createdAt") ? <> · {field(run, "createdAt")}</> : null}
                   </div>
                 </li>
               ))}
@@ -1006,178 +1229,399 @@ export function DeveloperStudio() {
     );
   }
 
-  function renderQuality() {
+  function studio(id: string, children: ReactNode) {
+    const tool = toolById(id);
+    // Registry is static and ids above are checked against it in tests;
+    // fall back to bare panels rather than crashing if it ever drifts.
+    return tool ? ToolStudioShell(tool, children) : <>{children}</>;
+  }
+
+  function renderJiraStudio() {
+    const raw = toolResults["jira-analyze"] ?? "";
+    const criteria = stringListFromResult(raw, ["acceptanceCriteria", "criteria", "acceptance_criteria"]);
+    const missing = stringListFromResult(raw, ["missingInfo", "missingInformation", "missing", "gaps", "questions"]);
+    return studio(
+      "jira",
+      <section className="ds-card">
+        <h2>Analyse story</h2>
+        <p>
+          Analyse the linked story on its own — acceptance criteria and missing information — without
+          starting a pipeline run. Need a new story first? Create it in the unified workspace, then
+          come back here.
+        </p>
+        <div className="ds-row">
+          <button
+            type="button"
+            className="ds-btn"
+            disabled={!selectedStoryId || busy === "jira-analyze"}
+            onClick={() =>
+              void runTool("jira-analyze", `/developer-studio/stories/${encodeURIComponent(selectedStoryId)}/analyze`, {}, false)
+            }
+          >
+            {busy === "jira-analyze" ? "Analysing…" : "Analyze selected story"}
+          </button>
+          <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab("My Work")}>
+            Create story in My Work
+          </button>
+        </div>
+        {!selectedStoryId ? <p style={{ marginTop: 10 }}>Link a story above to enable analysis. No story is selected, so nothing can be analysed yet.</p> : null}
+        {selectedStory && field(selectedStory, "acceptanceCriteria") ? (
+          <>
+            <h3>Acceptance criteria on the story</h3>
+            <p>{field(selectedStory, "acceptanceCriteria")}</p>
+          </>
+        ) : null}
+        {toolErrors["jira-analyze"] ? (
+          <div className="ds-banner" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>
+            <strong>Analysis failed.</strong> {toolErrors["jira-analyze"]} Nothing was changed by this attempt.
+          </div>
+        ) : null}
+        {raw ? (
+          <>
+            <h3>Acceptance criteria from analysis</h3>
+            {criteria.length > 0 ? (
+              <ul className="ds-tool-meta-list">{criteria.map((item) => <li key={item}>{item}</li>)}</ul>
+            ) : (
+              <p>The analysis result did not return a separate acceptance-criteria list; see the full result below.</p>
+            )}
+            <h3>Missing information</h3>
+            {missing.length > 0 ? (
+              <ul className="ds-tool-meta-list">{missing.map((item) => <li key={item}>{item}</li>)}</ul>
+            ) : (
+              <p>No missing-information items were returned — that is the backend's answer, not a guarantee the story is complete.</p>
+            )}
+            <pre className="ds-result" aria-label="Jira analysis result">{raw}</pre>
+          </>
+        ) : null}
+      </section>,
+    );
+  }
+
+  function renderSwaggerStudio() {
+    return studio("swagger", contractDiffPanel());
+  }
+
+  function renderPostmanStudio() {
+    return studio("postman", postmanMergePanel());
+  }
+
+  function renderStylusStudio() {
+    return studio(
+      "stylus",
+      promptPanel("stylus-prompt", {
+        keyPrefix: "stylus",
+        title: "Stylus prompt builder",
+        description: "Build the Stylus implementation plan/prompt from the story and its acceptance criteria, with Stylus context. The output is a draft for review — not proof any code was written or tested.",
+        contextLabel: "Stylus context / constraints",
+        contextPlaceholder: "Example: Stylus component conventions, tokens to reuse, screens in scope; do not change the public contract.",
+      }),
+    );
+  }
+
+  function renderCodingAgentStudio() {
+    const tool = toolById("coding-agent");
+    const connector = tool ? connectorFor(tool) : undefined;
+    const configured = connector ? connectorConfigured(connector) : false;
+    return studio(
+      "coding-agent",
+      <>
+        {promptPanel("agent-prompt", {
+          keyPrefix: "agent",
+          title: "Coding-agent prompt builder",
+          description: "Prepare the prompt a Devin/Copilot session would receive, from the story and its acceptance criteria. Preparing a prompt here does not start any agent.",
+          contextLabel: "Context / constraints",
+          contextPlaceholder: "Example: Java 21, Spring Boot; isolated worktree; do not change the public contract; add BDD scenarios.",
+        })}
+        <section className="ds-card" style={{ marginTop: 16 }}>
+          <h2>Approval gate &amp; honest connection state</h2>
+          <p>
+            <strong>Approval gate:</strong> a human approves the prepared prompt before any agent run
+            is started, and the agent's changes still need normal PR review — never auto-merge.
+          </p>
+          <p>
+            {configured
+              ? "A Devin/Copilot connector was returned as configured, but this studio still only prepares and records prompts; it does not start a live agent session."
+              : "No configured Devin/Copilot connector was returned by the backend, so no live agent call is possible from here — and none is faked. Prepare the prompt, record it below, and run the agent through its own approved route."}
+          </p>
+          <div className="ds-form">
+            <Field
+              id="agent-record-summary"
+              label="Run summary"
+              value={toolField("agentRecordSummary")}
+              onChange={setToolField("agentRecordSummary")}
+              placeholder="Example: Prompt prepared for PAY-1234 idempotency work; awaiting approval to start agent."
+              hint="Blank uses the prompt task text above."
+            />
+          </div>
+          <div className="ds-row" style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="ds-btn"
+              disabled={busy === "coding-agent-record"}
+              onClick={() =>
+                void runTool("coding-agent-record", "/developer-studio/tools/coding-agent/runs", {
+                  action: "prompt-prepared",
+                  summary: toolField("agentRecordSummary") || toolField("agentTask") || "Coding-agent prompt prepared",
+                  storyId: selectedStoryId || undefined,
+                }, false)
+              }
+            >
+              {busy === "coding-agent-record" ? "Recording…" : "Record standalone tool run (prompt prepared)"}
+            </button>
+          </div>
+          {toolErrors["coding-agent-record"] ? (
+            <div className="ds-banner" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>
+              <strong>Recording failed.</strong> {toolErrors["coding-agent-record"]}
+            </div>
+          ) : null}
+          {toolResults["coding-agent-record"] ? (
+            <pre className="ds-result" aria-label="Coding-agent tool run result">{toolResults["coding-agent-record"]}</pre>
+          ) : null}
+        </section>
+      </>,
+    );
+  }
+
+  function componentRepositories() {
     return (
-      <div className="ds-grid-wide">
-        <ToolPanel
-          title="BDD plan"
-          description="Turn acceptance criteria into a Gherkin scenario plan for the component's BDD repo. A plan is not a passing test run — scenarios still have to be implemented and executed in the quality step."
-          buttonLabel="Plan BDD scenarios"
-          busy={busy === "bdd-plan"}
-          result={toolResults["bdd-plan"] ?? ""}
-          error={toolErrors["bdd-plan"] ?? ""}
-          onRun={() =>
-            void runTool("bdd-plan", "/developer-studio/tools/bdd-plan", {
-              scenarioSteps: (toolField("bddCriteria") || (selectedStory ? field(selectedStory, "acceptanceCriteria") : "")).split("\n").map((s) => s.trim()).filter(Boolean),
-              featureContent: "",
-              stepDefinitionContent: "",
-            })
-          }
-        >
-          <Field id="bdd-story-key" label="Story key" mono value={toolField("bddStoryKey")} onChange={setToolField("bddStoryKey")} placeholder="Example: PAY-1234" />
-          <Field id="bdd-criteria" label="Acceptance criteria" textarea value={toolField("bddCriteria")} onChange={setToolField("bddCriteria")} placeholder="Example: Given a repeated idempotency key, then the original payment is returned." hint={selectedStory ? "Blank uses the selected story's acceptance criteria." : undefined} />
+      <section className="ds-card">
+        <h2>Component repositories</h2>
+        {components.length === 0 ? (
+          <p>No components loaded, so no repositories can be listed. Create a component in Admin.</p>
+        ) : (
+          <ul className="ds-list">
+            {components.map((component) => (
+              <li key={rowId(component)} className="ds-list-item">
+                <span className="ds-item-title">{field(component, "name") || rowId(component)}</span>
+                <div className="ds-item-meta ds-mono">
+                  repo: {field(component, "repoUrl") || "not returned"} · swagger: {field(component, "swaggerPath") || "not returned"} ·
+                  branch pattern: {field(component, "releaseBranchPattern") || "not returned"}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  }
+
+  function renderGithubStudio() {
+    return studio(
+      "github",
+      <>
+        <div className="ds-grid-wide">
+          {branchResolverPanel("github-branch")}
+          <section className="ds-card">
+            <h2>PR title &amp; target guidance</h2>
+            <p>
+              Open the PR against the resolved <strong>release branch</strong> for the fix version —
+              not against a guessed branch or straight to the default branch, unless your team's
+              process explicitly says so.
+            </p>
+            <ul className="ds-tool-meta-list">
+              <li>Title: <span className="ds-mono">[PAY-1234] Short imperative summary</span> — story key first, so the PR traces back to the story.</li>
+              <li>Target: the branch from the resolver (for example <span className="ds-mono">release/2026.02</span>).</li>
+              <li>Body: acceptance criteria covered, contract/BDD impact, and test evidence with its honest kind.</li>
+              <li><strong>Never auto-merge.</strong> A human reviewer approves and merges; this studio does not merge anything.</li>
+            </ul>
+          </section>
+        </div>
+        <div style={{ marginTop: 16 }}>{componentRepositories()}</div>
+      </>,
+    );
+  }
+
+  function renderJunitStudio() {
+    const tool = toolById("junit");
+    const connector = tool ? connectorFor(tool) : undefined;
+    const configured = connector ? connectorConfigured(connector) : false;
+    return studio(
+      "junit",
+      <section className="ds-card">
+        <h2>Repo-native test plan &amp; results</h2>
+        <p>
+          Record the component's own test command and the results you actually got.{" "}
+          {configured
+            ? "A CI/build connector was returned as configured; results recorded here are still exactly what you paste — check the connector's own run for live status."
+            : "No configured CI/build connector was returned, so this studio does not run tests itself — run the command in the repo/CI and paste the real output."}
+        </p>
+        <div className="ds-form">
           <div className="ds-field">
-            <label htmlFor="bdd-component">Component (optional)</label>
-            <select id="bdd-component" className="ds-select" value={toolField("bddComponentId")} onChange={(event) => setToolField("bddComponentId")(event.target.value)}>
+            <label htmlFor="junit-component">Component</label>
+            <select id="junit-component" className="ds-select" value={toolField("junitComponentId")} onChange={(event) => setToolField("junitComponentId")(event.target.value)}>
               {componentOptions}
             </select>
           </div>
-        </ToolPanel>
-        <section className="ds-card">
-          <h2>Quality gates in the pipeline</h2>
-          <p>
-            The <strong>BDD / Tests</strong> and <strong>Quality Gates</strong> steps (7 and 8 of 12)
-            carry the evidence for this tab. Advance them from Pipelines only when the underlying test
-            run actually happened — marking a step complete here does not run anything.
-          </p>
-          <p>
-            Current selected run:{" "}
-            {selectedRun ? (
-              <>
-                <span className="ds-mono">{rowId(selectedRun)}</span> — {runProgress}% finished
-                {runSteps.hasBackendStates ? "." : " (step states not returned by the backend)."}
-              </>
-            ) : (
-              "none loaded."
-            )}
-          </p>
-          <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab("Pipelines")}>
-            Open Pipelines
+          <Field id="junit-command" label="Test command" mono value={toolField("junitCommand")} onChange={setToolField("junitCommand")} placeholder="Example: ./mvnw -pl payments-api test -Dtest=PaymentServiceTest" />
+          <Field id="junit-results" label="Test results (paste real output)" textarea mono value={toolField("junitResults")} onChange={setToolField("junitResults")} placeholder="Example: Tests run: 42, Failures: 0, Errors: 0, Skipped: 1" hint="Paste what the run actually printed. Empty or invented results make the quality gate meaningless." />
+          <Field id="junit-summary" label="Summary" value={toolField("junitSummary")} onChange={setToolField("junitSummary")} placeholder="Example: PaymentServiceTest suite green on release/2026.02." />
+        </div>
+        <div className="ds-row" style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            className="ds-btn"
+            disabled={busy === "junit-record"}
+            onClick={() =>
+              void runTool("junit-record", "/developer-studio/tools/junit/runs", {
+                action: "results-recorded",
+                summary: toolField("junitSummary") || toolField("junitCommand") || "JUnit results recorded",
+                storyId: selectedStoryId || undefined,
+                componentId: toolField("junitComponentId") || undefined,
+                command: toolField("junitCommand"),
+                results: toolField("junitResults"),
+              }, false)
+            }
+          >
+            {busy === "junit-record" ? "Recording…" : "Record standalone tool run"}
           </button>
-        </section>
-      </div>
+        </div>
+        {toolErrors["junit-record"] ? (
+          <div className="ds-banner" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>
+            <strong>Recording failed.</strong> {toolErrors["junit-record"]}
+          </div>
+        ) : null}
+        {toolResults["junit-record"] ? (
+          <pre className="ds-result" aria-label="JUnit tool run result">{toolResults["junit-record"]}</pre>
+        ) : null}
+      </section>,
     );
   }
 
-  function renderOperations() {
+  function bddPlanPanel() {
+    return (
+      <ToolPanel
+        title="BDD plan"
+        description="Turn acceptance criteria into a Gherkin scenario plan for the component's BDD repo, reusing existing features and step definitions where they fit. A plan is not a passing test run — scenarios still have to be implemented and executed."
+        buttonLabel="Plan BDD scenarios"
+        busy={busy === "bdd-plan"}
+        result={toolResults["bdd-plan"] ?? ""}
+        error={toolErrors["bdd-plan"] ?? ""}
+        onRun={() =>
+          void runTool("bdd-plan", "/developer-studio/tools/bdd-plan", {
+            scenarioSteps: (toolField("bddCriteria") || (selectedStory ? field(selectedStory, "acceptanceCriteria") : "")).split("\n").map((s) => s.trim()).filter(Boolean),
+            featureContent: toolField("bddFeatureContent"),
+            stepDefinitionContent: toolField("bddStepDefinitionContent"),
+          })
+        }
+      >
+        <Field id="bdd-story-key" label="Story key" mono value={toolField("bddStoryKey")} onChange={setToolField("bddStoryKey")} placeholder="Example: PAY-1234" />
+        <Field id="bdd-criteria" label="Acceptance criteria" textarea value={toolField("bddCriteria")} onChange={setToolField("bddCriteria")} placeholder="Example: Given a repeated idempotency key, then the original payment is returned." hint={selectedStory ? "Blank uses the selected story's acceptance criteria." : undefined} />
+        <Field id="bdd-feature-content" label="Existing feature content (for reuse)" textarea mono value={toolField("bddFeatureContent")} onChange={setToolField("bddFeatureContent")} placeholder="Example: paste the existing .feature file so scenarios can be reused instead of duplicated." />
+        <Field id="bdd-step-definitions" label="Existing step-definition content (for reuse)" textarea mono value={toolField("bddStepDefinitionContent")} onChange={setToolField("bddStepDefinitionContent")} placeholder="Example: paste existing step definitions so the plan reuses steps that already exist." />
+        <div className="ds-field">
+          <label htmlFor="bdd-component">Component (optional)</label>
+          <select id="bdd-component" className="ds-select" value={toolField("bddComponentId")} onChange={(event) => setToolField("bddComponentId")(event.target.value)}>
+            {componentOptions}
+          </select>
+        </div>
+      </ToolPanel>
+    );
+  }
+
+  function renderBddStudio() {
+    return studio("bdd", bddPlanPanel());
+  }
+
+  function deploymentPanel() {
     const set = (key: string) => setField(setDeployForm, key);
     const evidence = deployForm["evidence"] ?? "UNVERIFIED";
     return (
-      <div className="ds-grid-wide">
-        <ToolPanel
-          title="Splunk compare"
-          description="Compare log volume/errors between a baseline window and a candidate window (for example before vs after a deployment) in the component's Splunk index."
-          buttonLabel="Compare in Splunk"
-          busy={busy === "splunk-compare"}
-          result={toolResults["splunk-compare"] ?? ""}
-          error={toolErrors["splunk-compare"] ?? ""}
-          onRun={() =>
-            void runTool("splunk-compare", "/developer-studio/tools/splunk-compare", {
-              baseline: parseJsonOrRaw(toolField("splunkBaseline")),
-              current: parseJsonOrRaw(toolField("splunkCandidate")),
-            })
-          }
-        >
-          <Field id="splunk-index" label="Splunk index" mono value={toolField("splunkIndex")} onChange={setToolField("splunkIndex")} placeholder="Example: payments_prod" />
-          <Field id="splunk-baseline" label="Baseline snapshot JSON (errorRate %, p95Ms, volume, signatures)" textarea mono value={toolField("splunkBaseline")} onChange={setToolField("splunkBaseline")} placeholder='Example: {"errorRate":0.5,"p95Ms":300,"volume":10000,"signatures":[]}' />
-          <Field id="splunk-candidate" label="Current snapshot JSON" textarea mono value={toolField("splunkCandidate")} onChange={setToolField("splunkCandidate")} placeholder='Example: {"errorRate":0.6,"p95Ms":320,"volume":10200,"signatures":[]}' />
-        </ToolPanel>
-
-        <section className="ds-card">
-          <h2>Record deployment</h2>
-          <p>
-            Record what was deployed and how strong the evidence is. The three evidence kinds are
-            deliberately distinct — pick the weakest one that is still true.
-          </p>
-          <div className="ds-row" style={{ marginBottom: 12 }}>
-            {EVIDENCE_KINDS.map((kind) => (
-              <span key={kind} className="ds-row" style={{ gap: 6 }}>
-                <EvidenceBadge evidence={kind} />
-                <small>{evidenceLabel(kind)}</small>
-              </span>
-            ))}
+      <section className="ds-card">
+        <h2>Record deployment</h2>
+        <p>
+          Record what was deployed and how strong the evidence is — standalone, with a pipeline run
+          and story link both optional. The three evidence kinds are deliberately distinct; pick
+          the weakest one that is still true.
+        </p>
+        <div className="ds-row" style={{ marginBottom: 12 }}>
+          {EVIDENCE_KINDS.map((kind) => (
+            <span key={kind} className="ds-row" style={{ gap: 6 }}>
+              <EvidenceBadge evidence={kind} />
+              <small>{evidenceLabel(kind)}</small>
+            </span>
+          ))}
+        </div>
+        <form className="ds-form" onSubmit={(event) => void onRecordDeployment(event)}>
+          <div className="ds-field">
+            <label htmlFor="deploy-run">Run (optional)</label>
+            <select id="deploy-run" className="ds-select" value={deployForm["runId"] ?? selectedRunId} onChange={(event) => set("runId")(event.target.value)}>
+              {runOptions}
+            </select>
+            <small>Leave empty to record this deployment standalone, outside any pipeline run.</small>
           </div>
-          <form className="ds-form" onSubmit={(event) => void onRecordDeployment(event)}>
-            <div className="ds-field">
-              <label htmlFor="deploy-run">Run (optional)</label>
-              <select id="deploy-run" className="ds-select" value={deployForm["runId"] ?? (selectedRun ? rowId(selectedRun) : "")} onChange={(event) => set("runId")(event.target.value)}>
-                {runOptions}
-              </select>
-            </div>
-            <Field id="deploy-environment" label="Environment" required value={deployForm["environment"] ?? ""} onChange={set("environment")} placeholder="Example: production" />
-            <Field id="deploy-version" label="Version / build" required mono value={deployForm["version"] ?? ""} onChange={set("version")} placeholder="Example: 2026.02.1 (build 4821)" />
-            <div className="ds-field">
-              <label htmlFor="deploy-evidence">Evidence kind</label>
-              <select id="deploy-evidence" className="ds-select" value={evidence} onChange={(event) => set("evidence")(event.target.value)}>
-                {EVIDENCE_KINDS.map((kind) => (
-                  <option key={kind} value={kind}>
-                    {kind} — {evidenceLabel(kind)}
-                  </option>
-                ))}
-              </select>
-              <small>
-                Selected: <EvidenceBadge evidence={evidence} /> {evidenceLabel(evidence)}.
-                {evidence === "VERIFIED"
-                  ? " Only choose this when a check (pipeline, smoke test, log query) actually verified the deployment."
-                  : evidence === "USER_CONFIRMED"
-                    ? " A person confirmed it, but no independent check was run."
-                    : " Nothing has been checked yet — this is the honest default."}
-              </small>
-            </div>
-            <Field id="deploy-evidence-detail" label="Evidence detail" textarea value={deployForm["evidenceDetail"] ?? ""} onChange={set("evidenceDetail")} placeholder="Example: Smoke suite run #4821 passed; Splunk error rate unchanged for 30 minutes." hint="Link or describe the check. Required in spirit for VERIFIED — without detail, treat it as unverified." />
-            <button type="submit" className="ds-btn" disabled={busy === "record-deployment"}>
-              {busy === "record-deployment" ? "Recording…" : "Record deployment"}
-            </button>
-          </form>
-        </section>
-      </div>
+          <Field id="deploy-environment" label="Environment" required value={deployForm["environment"] ?? ""} onChange={set("environment")} placeholder="Example: production" />
+          <Field id="deploy-version" label="Version / build" required mono value={deployForm["version"] ?? ""} onChange={set("version")} placeholder="Example: 2026.02.1 (build 4821)" />
+          <div className="ds-field">
+            <label htmlFor="deploy-evidence">Evidence kind</label>
+            <select id="deploy-evidence" className="ds-select" value={evidence} onChange={(event) => set("evidence")(event.target.value)}>
+              {EVIDENCE_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kind} — {evidenceLabel(kind)}
+                </option>
+              ))}
+            </select>
+            <small>
+              Selected: <EvidenceBadge evidence={evidence} /> {evidenceLabel(evidence)}.
+              {evidence === "VERIFIED"
+                ? " Only choose this when a check (pipeline, smoke test, log query) actually verified the deployment."
+                : evidence === "USER_CONFIRMED"
+                  ? " A person confirmed it, but no independent check was run."
+                  : " Nothing has been checked yet — this is the honest default."}
+            </small>
+          </div>
+          <Field id="deploy-evidence-detail" label="Evidence detail" textarea value={deployForm["evidenceDetail"] ?? ""} onChange={set("evidenceDetail")} placeholder="Example: Smoke suite run #4821 passed; Splunk error rate unchanged for 30 minutes." hint="Link or describe the check. Required in spirit for VERIFIED — without detail, treat it as unverified." />
+          <button type="submit" className="ds-btn" disabled={busy === "record-deployment"}>
+            {busy === "record-deployment" ? "Recording…" : "Record deployment"}
+          </button>
+        </form>
+      </section>
     );
   }
 
-  function renderAiStudio() {
-    const hintText = selectedStory
-      ? `${field(selectedStory, "title")} ${field(selectedStory, "description")}`
-      : toolField("promptTask");
+  function renderDeploymentStudio() {
+    return studio("deployment", deploymentPanel());
+  }
+
+  function splunkComparePanel() {
     return (
-      <div className="ds-grid-wide">
-        {promptPanel("ai-prompt")}
-        <section className="ds-card">
-          <h2>Routing hint</h2>
-          <p>
-            A keyword hint for where this work probably belongs. It is a suggestion for a human, not
-            an automated decision, and it never changes story or pipeline state by itself.
-          </p>
-          <p>
-            Current hint: <Badge tone="info">{classifyHint(hintText)}</Badge>
-          </p>
-          <p>
-            {selectedStory
-              ? `Based on selected story ${field(selectedStory, "key")}: “${field(selectedStory, "title")}”.`
-              : "No story selected — based on the prompt task text, or “general” when empty."}
-          </p>
-          <div className="ds-row">
-            <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab("API Studio")}>
-              API Studio
-            </button>
-            <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab("Quality")}>
-              Quality
-            </button>
-            <button type="button" className="ds-btn ds-btn-secondary" onClick={() => setTab("Operations")}>
-              Operations
-            </button>
-          </div>
-        </section>
-      </div>
+      <ToolPanel
+        title="Splunk compare"
+        description="Compare log volume/errors between a baseline window and a candidate window (for example before vs after a deployment) in the component's Splunk index."
+        buttonLabel="Compare in Splunk"
+        busy={busy === "splunk-compare"}
+        result={toolResults["splunk-compare"] ?? ""}
+        error={toolErrors["splunk-compare"] ?? ""}
+        onRun={() =>
+          void runTool("splunk-compare", "/developer-studio/tools/splunk-compare", {
+            baseline: parseJsonOrRaw(toolField("splunkBaseline")),
+            current: parseJsonOrRaw(toolField("splunkCandidate")),
+          })
+        }
+      >
+        <Field id="splunk-index" label="Splunk index" mono value={toolField("splunkIndex")} onChange={setToolField("splunkIndex")} placeholder="Example: payments_prod" />
+        <Field id="splunk-baseline" label="Baseline snapshot JSON (errorRate %, p95Ms, volume, signatures)" textarea mono value={toolField("splunkBaseline")} onChange={setToolField("splunkBaseline")} placeholder='Example: {"errorRate":0.5,"p95Ms":300,"volume":10000,"signatures":[]}' />
+        <Field id="splunk-candidate" label="Current snapshot JSON" textarea mono value={toolField("splunkCandidate")} onChange={setToolField("splunkCandidate")} placeholder='Example: {"errorRate":0.6,"p95Ms":320,"volume":10200,"signatures":[]}' />
+      </ToolPanel>
     );
+  }
+
+  function renderSplunkStudio() {
+    return studio("splunk", splunkComparePanel());
+  }
+
+  function renderConnectionsStudio() {
+    return studio("connections", renderConnections());
   }
 
   function renderConnections() {
     return (
       <>
         <div className="ds-notice" role="note">
-          Connectors are configured on the backend, never by pasting secrets into this page. A
-          connector listed as unconfigured cannot be used by pipeline steps or tools until an
-          administrator completes its setup — treat any step depending on it as blocked, not done.
+          Connectors are configured on the backend, never by pasting secrets into this page:
+          credentials are stored encrypted in Mongo on the backend, there is no vault, and this UI
+          never collects secrets in the browser. A connector listed as unconfigured cannot be used
+          by pipeline steps or tools until an administrator completes its setup — treat any step
+          depending on it as blocked, not done.
         </div>
         {connectors.length === 0 ? (
           <EmptyState>
@@ -1189,10 +1633,7 @@ export function DeveloperStudio() {
               const name = field(connector, "name", "id", "key") || "(unnamed connector)";
               const mode = field(connector, "mode", "type");
               const status = field(connector, "status", "state");
-              const configuredFlag = asRecord(connector)["configured"];
-              const configured =
-                configuredFlag === true ||
-                ["configured", "connected", "ready", "active"].includes(status.toLowerCase());
+              const configured = connectorConfigured(connector);
               const guidance = field(connector, "setup", "setupGuidance", "guidance", "instructions", "description");
               return (
                 <section key={rowId(connector) || name} className="ds-card">
@@ -1306,21 +1747,29 @@ export function DeveloperStudio() {
       <header className="ds-header">
         <h1>Developer Studio</h1>
         <p>
-          Story-centric delivery: components, stories, a 12-step pipeline, fingerprint-bound
-          approvals, and evidence that says exactly how strong it is.
+          Unified Story Workspace for end-to-end delivery, plus each tool as its own separate
+          studio (Plan / Build / Verify / Operate / System) — fingerprint-bound approvals, and
+          evidence that says exactly how strong it is.
         </p>
-        <nav className="ds-tabs" role="tablist" aria-label="Developer Studio sections">
-          {TABS.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={tab === name}
-              className="ds-tab"
-              onClick={() => setTab(name)}
-            >
-              {name}
-            </button>
+        <nav className="ds-nav-groups" aria-label="Developer Studio sections">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="ds-nav-group">
+              <span className="ds-nav-group-label">{group.label}</span>
+              <div className="ds-tabs" role="tablist" aria-label={group.label}>
+                {group.tabs.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === name}
+                    className="ds-tab"
+                    onClick={() => setTab(name)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
       </header>
@@ -1330,7 +1779,7 @@ export function DeveloperStudio() {
           <span className="ds-item-meta" aria-live="polite">
             {loading
               ? "Loading stories, components and runs from the API…"
-              : `${stories.length} stories · ${components.length} components · ${runs.length} runs · ${approvals.length} approvals · ${connectors.length} connectors (as returned by the API)`}
+              : `${stories.length} stories · ${components.length} components · ${runs.length} runs · ${approvals.length} approvals · ${connectors.length} connectors · ${toolRuns.length} tool runs (as returned by the API)`}
           </span>
           <button type="button" className="ds-btn ds-btn-secondary ds-btn-small" disabled={loading} onClick={() => void load()}>
             Refresh
@@ -1356,13 +1805,18 @@ export function DeveloperStudio() {
         {tab === "Overview" ? renderOverview() : null}
         {tab === "My Work" ? renderMyWork() : null}
         {tab === "Pipelines" ? renderPipelines() : null}
+        {tab === "Jira Studio" ? renderJiraStudio() : null}
+        {tab === "Swagger Studio" ? renderSwaggerStudio() : null}
+        {tab === "Postman Studio" ? renderPostmanStudio() : null}
+        {tab === "Stylus Studio" ? renderStylusStudio() : null}
+        {tab === "Devin/Copilot Studio" ? renderCodingAgentStudio() : null}
+        {tab === "GitHub Studio" ? renderGithubStudio() : null}
+        {tab === "JUnit Studio" ? renderJunitStudio() : null}
+        {tab === "BDD Studio" ? renderBddStudio() : null}
+        {tab === "Deployment Studio" ? renderDeploymentStudio() : null}
+        {tab === "Splunk Studio" ? renderSplunkStudio() : null}
+        {tab === "Connections Studio" ? renderConnectionsStudio() : null}
         {tab === "Approvals" ? renderApprovals() : null}
-        {tab === "API Studio" ? renderApiStudio() : null}
-        {tab === "Code" ? renderCode() : null}
-        {tab === "Quality" ? renderQuality() : null}
-        {tab === "Operations" ? renderOperations() : null}
-        {tab === "AI Studio" ? renderAiStudio() : null}
-        {tab === "Connections" ? renderConnections() : null}
         {tab === "Admin" ? renderAdmin() : null}
       </main>
     </div>

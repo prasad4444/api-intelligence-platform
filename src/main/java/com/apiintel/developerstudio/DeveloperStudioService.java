@@ -11,6 +11,7 @@ import com.apiintel.developerstudio.Models.Step;
 import com.apiintel.developerstudio.Models.StepKey;
 import com.apiintel.developerstudio.Models.StepState;
 import com.apiintel.developerstudio.Models.Story;
+import com.apiintel.developerstudio.Models.ToolRun;
 import jakarta.annotation.PostConstruct;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -38,7 +40,9 @@ import java.util.UUID;
  * for timestamps, and native booleans. Collections: {@code ds_components},
  * {@code ds_stories}, {@code ds_runs}, {@code ds_steps},
  * {@code ds_approvals}, {@code ds_artifacts}, {@code ds_deployments},
- * {@code ds_audit}, and {@code ds_connections} for connector credentials.</p>
+ * {@code ds_tool_runs} for individual-tool use (standalone or linked to a
+ * story/run), {@code ds_audit}, and {@code ds_connections} for connector
+ * credentials.</p>
  *
  * <p>Connector credentials are stored only as AES-256-GCM encrypted fields in
  * {@code ds_connections} (see {@link CredentialCrypto}); plaintext secrets are
@@ -61,6 +65,7 @@ public class DeveloperStudioService {
     static final String DEPLOYMENTS = "ds_deployments";
     static final String AUDIT = "ds_audit";
     static final String CONNECTIONS = "ds_connections";
+    static final String TOOL_RUNS = "ds_tool_runs";
 
     private final MongoTemplate mongo;
     private final CredentialCrypto credentialCrypto;
@@ -108,6 +113,15 @@ public class DeveloperStudioService {
                 new Index().on("createdAt", Sort.Direction.ASC));
         mongo.indexOps(CONNECTIONS).createIndex(
                 new Index().on("tool", Sort.Direction.ASC));
+        mongo.indexOps(TOOL_RUNS).createIndex(
+                new Index().on("toolId", Sort.Direction.ASC)
+                        .on("createdAt", Sort.Direction.DESC));
+        mongo.indexOps(TOOL_RUNS).createIndex(
+                new Index().on("storyId", Sort.Direction.ASC));
+        mongo.indexOps(TOOL_RUNS).createIndex(
+                new Index().on("runId", Sort.Direction.ASC));
+        mongo.indexOps(DEPLOYMENTS).createIndex(
+                new Index().on("createdAt", Sort.Direction.DESC));
     }
 
     // ------------------------------------------------------------------
@@ -410,6 +424,11 @@ public class DeveloperStudioService {
                 .map(DeveloperStudioService::toArtifact).toList();
     }
 
+    /**
+     * Record a deployment. A blank/null {@code runId} records a standalone
+     * deployment (stored with a null runId) from the individual Deployment
+     * studio; a non-blank runId must name an existing unified run.
+     */
     public Deployment recordDeployment(String runId, String environment, String version,
                                        DeploymentEvidence evidence, String detail,
                                        String recordedBy) {
@@ -420,21 +439,101 @@ public class DeveloperStudioService {
             throw new IllegalArgumentException(
                     "evidence is required (VERIFIED, USER_CONFIRMED, or UNVERIFIED)");
         }
-        getRun(runId).orElseThrow(
-                () -> new IllegalArgumentException("run not found: " + runId));
+        String linkedRunId = trimToNull(runId);
+        if (linkedRunId != null) {
+            getRun(linkedRunId).orElseThrow(
+                    () -> new IllegalArgumentException("run not found: " + linkedRunId));
+        }
         Deployment deployment = new Deployment(
-                UUID.randomUUID().toString(), runId, environment.trim(), trimToNull(version),
-                evidence, trimToNull(detail), recordedBy, now());
+                UUID.randomUUID().toString(), linkedRunId, environment.trim(),
+                trimToNull(version), evidence, trimToNull(detail), recordedBy, now());
         mongo.insert(toDocument(deployment), DEPLOYMENTS);
-        audit(recordedBy, "DEPLOYMENT_RECORDED", "run:" + runId,
+        audit(recordedBy, "DEPLOYMENT_RECORDED",
+                linkedRunId == null ? "deployment:standalone" : "run:" + linkedRunId,
                 environment.trim() + ":" + evidence.name());
         return deployment;
     }
 
+    /**
+     * Deployments for one run, oldest first. A null/blank runId returns all
+     * recent deployments (see {@link #listAllDeployments()}), which is what
+     * the standalone Deployment studio lists.
+     */
     public List<Deployment> listDeployments(String runId) {
-        Query query = byRunId(runId).with(Sort.by(Sort.Direction.ASC, "createdAt"));
+        if (isBlank(runId)) {
+            return listAllDeployments();
+        }
+        Query query = byRunId(runId.trim()).with(Sort.by(Sort.Direction.ASC, "createdAt"));
         return mongo.find(query, Document.class, DEPLOYMENTS).stream()
                 .map(DeveloperStudioService::toDeployment).toList();
+    }
+
+    /** All deployments (standalone and run-linked), most recent first. */
+    public List<Deployment> listAllDeployments() {
+        Query query = new Query().with(Sort.by(Sort.Direction.DESC, "createdAt"));
+        return mongo.find(query, Document.class, DEPLOYMENTS).stream()
+                .map(DeveloperStudioService::toDeployment).toList();
+    }
+
+    // ------------------------------------------------------------------
+    // Individual tool runs (standalone or linked to a story/run)
+    // ------------------------------------------------------------------
+
+    /**
+     * Record one use of an individual tool in {@code ds_tool_runs}. The tool
+     * must exist in {@link ToolRegistry} and {@code action} is required;
+     * {@code storyId}/{@code runId}/{@code componentId} are optional links
+     * back to the unified Story Workspace and stay null for standalone use.
+     * The summary is truncated to 500 characters. Only the SHA-256 hashes of
+     * {@code inputMaterial}/{@code outputMaterial} are stored (null when no
+     * material is supplied) — the raw material, which may contain secrets,
+     * is never stored, returned, or audited. A blank status defaults to
+     * {@code COMPLETED}.
+     */
+    public ToolRun recordToolRun(String toolId, String action, String status,
+                                 String storyId, String runId, String componentId,
+                                 String summary, String inputMaterial,
+                                 String outputMaterial, String actor) {
+        ToolRegistry.Tool tool = ToolRegistry.find(toolId).orElseThrow(
+                () -> new IllegalArgumentException("unknown tool: " + toolId));
+        if (isBlank(action)) {
+            throw new IllegalArgumentException("action is required");
+        }
+        String trimmedSummary = trimToNull(summary);
+        if (trimmedSummary != null && trimmedSummary.length() > 500) {
+            trimmedSummary = trimmedSummary.substring(0, 500);
+        }
+        ToolRun toolRun = new ToolRun(
+                UUID.randomUUID().toString(), tool.id(), action.trim(),
+                isBlank(status) ? "COMPLETED" : status.trim().toUpperCase(Locale.ROOT),
+                trimToNull(storyId), trimToNull(runId), trimToNull(componentId),
+                trimmedSummary,
+                isBlank(inputMaterial) ? null : ApprovalEngine.sha256Hex(inputMaterial),
+                isBlank(outputMaterial) ? null : ApprovalEngine.sha256Hex(outputMaterial),
+                actor, now());
+        mongo.insert(toDocument(toolRun), TOOL_RUNS);
+        audit(actor, "TOOL_RUN_RECORDED", "tool:" + tool.id(),
+                toolRun.action() + ":" + toolRun.status());
+        return toolRun;
+    }
+
+    /**
+     * Tool runs, most recent first, optionally filtered to one tool (blank
+     * means all tools). {@code limit} is clamped to 1..200.
+     */
+    public List<ToolRun> listToolRuns(String toolIdOrNull, int limit) {
+        int clamped = Math.max(1, Math.min(200, limit));
+        Query query;
+        if (isBlank(toolIdOrNull)) {
+            query = new Query();
+        } else {
+            ToolRegistry.Tool tool = ToolRegistry.find(toolIdOrNull).orElseThrow(
+                    () -> new IllegalArgumentException("unknown tool: " + toolIdOrNull));
+            query = new Query(Criteria.where("toolId").is(tool.id()));
+        }
+        query.with(Sort.by(Sort.Direction.DESC, "createdAt")).limit(clamped);
+        return mongo.find(query, Document.class, TOOL_RUNS).stream()
+                .map(DeveloperStudioService::toToolRun).toList();
     }
 
     // ------------------------------------------------------------------
@@ -713,6 +812,30 @@ public class DeveloperStudioService {
                 str(doc, "version"),
                 DeploymentEvidence.valueOf(str(doc, "evidence")),
                 str(doc, "detail"), str(doc, "recordedBy"), str(doc, "createdAt"));
+    }
+
+    private static Document toDocument(ToolRun t) {
+        return new Document("_id", t.id())
+                .append("toolId", t.toolId())
+                .append("action", t.action())
+                .append("status", t.status())
+                .append("storyId", t.storyId())
+                .append("runId", t.runId())
+                .append("componentId", t.componentId())
+                .append("summary", t.summary())
+                .append("inputHash", t.inputHash())
+                .append("outputHash", t.outputHash())
+                .append("actor", t.actor())
+                .append("createdAt", t.createdAt());
+    }
+
+    private static ToolRun toToolRun(Document doc) {
+        return new ToolRun(
+                str(doc, "_id"), str(doc, "toolId"), str(doc, "action"),
+                str(doc, "status"), str(doc, "storyId"), str(doc, "runId"),
+                str(doc, "componentId"), str(doc, "summary"),
+                str(doc, "inputHash"), str(doc, "outputHash"),
+                str(doc, "actor"), str(doc, "createdAt"));
     }
 
     private static String str(Document doc, String field) {

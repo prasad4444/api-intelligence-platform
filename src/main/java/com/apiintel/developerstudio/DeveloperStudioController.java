@@ -9,6 +9,7 @@ import com.apiintel.developerstudio.Models.Run;
 import com.apiintel.developerstudio.Models.StepKey;
 import com.apiintel.developerstudio.Models.StepState;
 import com.apiintel.developerstudio.Models.Story;
+import com.apiintel.developerstudio.Models.ToolRun;
 import com.apiintel.platform.audit.AuditLog;
 import com.apiintel.platform.security.PermissionGuard;
 import com.apiintel.platform.security.PlatformAccess;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -34,7 +36,11 @@ import java.util.Set;
  * registry/story writes {@code WORKSPACE_WRITE}, run lifecycle
  * {@code PIPELINE_EXECUTE}, approval decisions {@code PIPELINE_APPROVE}.
  * Writes are recorded through {@link AuditLog} (and the service's own
- * {@code ds_audit} MongoDB collection). No endpoint performs a live external
+ * {@code ds_audit} MongoDB collection). The eleven individual tools (see
+ * {@link ToolRegistry}) are each usable standalone, outside any story/run;
+ * tool use is recorded in {@code ds_tool_runs} with only hashes of the
+ * input/output material, optionally linked to a story/run/component. No
+ * endpoint performs a live external
  * call; connector entries report {@code configured=false} honestly.
  * Connection credentials are write-only: they are stored as AES-256-GCM
  * encrypted fields in the MongoDB {@code ds_connections} collection and are
@@ -129,6 +135,28 @@ public class DeveloperStudioController {
     public record CredentialRequest(String tool, String username, String secret) {
     }
 
+    /**
+     * Record one use of an individual tool. {@code storyId}/{@code runId}/
+     * {@code componentId} are optional links to the unified Story Workspace;
+     * omit them for standalone use. {@code inputMaterial}/{@code outputMaterial}
+     * are hashed (SHA-256) and never stored or returned raw.
+     */
+    public record ToolRunRequest(String action, String summary, String storyId,
+                                 String runId, String componentId, String status,
+                                 String inputMaterial, String outputMaterial) {
+    }
+
+    /**
+     * Record a deployment from the individual Deployment studio. {@code runId}
+     * is optional: omit it for a standalone deployment, or supply an existing
+     * unified run to link it. {@code storyId}/{@code componentId} only link
+     * the accompanying tool-run record.
+     */
+    public record DeploymentRecordRequest(String environment, String version,
+                                          String evidence, String detail, String runId,
+                                          String storyId, String componentId) {
+    }
+
     // ------------------------------------------------------------------
     // Connectors
     // ------------------------------------------------------------------
@@ -207,14 +235,28 @@ public class DeveloperStudioController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    /** Pure heuristic analysis of a stored story; nothing is persisted. */
+    /**
+     * Pure heuristic analysis of a stored story. The analysis itself is not
+     * persisted; the Jira tool use is recorded in {@code ds_tool_runs},
+     * linked to the story (hashes only, no raw story text).
+     */
     @PostMapping("/stories/{id}/analyze")
-    public StoryIntelligence.Analysis analyzeStory(Authentication auth, @PathVariable String id) {
+    public StoryIntelligence.Analysis analyzeStory(
+            Authentication auth, @PathVariable String id,
+            @RequestParam(required = false) String runId) {
         guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
         Story story = service.getStory(id)
                 .orElseThrow(() -> new IllegalArgumentException("story not found: " + id));
-        return StoryIntelligence.analyze(story.title(), story.description(),
-                story.acceptanceCriteria(), story.fixVersion(), story.componentId());
+        StoryIntelligence.Analysis analysis = StoryIntelligence.analyze(
+                story.title(), story.description(), story.acceptanceCriteria(),
+                story.fixVersion(), story.componentId());
+        recordToolUse(auth, "jira", "analyze-story", id, runId, story.componentId(),
+                "Classification " + analysis.classification()
+                        + "; " + analysis.acceptanceCriteria().size() + " acceptance criteria, "
+                        + analysis.affectedEndpoints().size() + " affected endpoints, "
+                        + analysis.missingInfoQuestions().size() + " missing-info questions",
+                story, analysis);
+        return analysis;
     }
 
     // ------------------------------------------------------------------
@@ -360,61 +402,213 @@ public class DeveloperStudioController {
     }
 
     // ------------------------------------------------------------------
-    // Pure tools (no persistence, no external calls)
+    // Individual tools (standalone, or linked to a story/run)
+    // ------------------------------------------------------------------
+
+    /** The eleven individual studios, grouped Plan/Build/Verify/Operate/System. */
+    @GetMapping("/tools")
+    public List<ToolRegistry.Tool> tools(Authentication auth) {
+        guard.require(auth, PlatformAccess.Permission.WORKSPACE_READ);
+        return ToolRegistry.catalog();
+    }
+
+    /** Recorded tool use, most recent first; optionally filtered by tool. */
+    @GetMapping("/tool-runs")
+    public List<ToolRun> listToolRuns(
+            Authentication auth,
+            @RequestParam(required = false) String tool,
+            @RequestParam(required = false) Integer limit) {
+        guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
+        return service.listToolRuns(tool, limit == null ? 50 : limit);
+    }
+
+    /**
+     * Record one use of an individual tool, standalone or linked to a
+     * story/run/component. Only hashes of the supplied input/output material
+     * are stored.
+     */
+    @PostMapping("/tools/{toolId}/runs")
+    public ResponseEntity<ToolRun> recordToolRun(
+            Authentication auth, @PathVariable String toolId,
+            @RequestBody ToolRunRequest request) {
+        guard.require(auth, PlatformAccess.Permission.PIPELINE_EXECUTE);
+        require(request != null, "request body is required");
+        ToolRun toolRun = service.recordToolRun(
+                toolId, request.action(), request.status(), request.storyId(),
+                request.runId(), request.componentId(), request.summary(),
+                request.inputMaterial(), request.outputMaterial(), actor(auth));
+        audit.record(actor(auth), "TOOL_RUN_RECORDED", "tool:" + toolRun.toolId(),
+                toolRun.action() + ":" + toolRun.status());
+        return ResponseEntity.status(HttpStatus.CREATED).body(toolRun);
+    }
+
+    /** All deployments, most recent first (standalone and run-linked). */
+    @GetMapping("/deployments")
+    public List<Deployment> listAllDeployments(Authentication auth) {
+        guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
+        return service.listAllDeployments();
+    }
+
+    /**
+     * Record a deployment from the individual Deployment studio, with or
+     * without a unified run, and record the accompanying tool use.
+     */
+    @PostMapping("/tools/deployment/record")
+    public ResponseEntity<Deployment> recordStandaloneDeployment(
+            Authentication auth, @RequestBody DeploymentRecordRequest request) {
+        guard.require(auth, PlatformAccess.Permission.PIPELINE_EXECUTE);
+        require(request != null, "request body is required");
+        DeploymentEvidence evidence = request.evidence() == null || request.evidence().isBlank()
+                ? DeploymentEvidence.UNVERIFIED
+                : parseEnum(DeploymentEvidence.class, request.evidence(), "evidence");
+        Deployment deployment = service.recordDeployment(request.runId(),
+                request.environment(), request.version(), evidence, request.detail(),
+                actor(auth));
+        recordToolUse(auth, "deployment", "record-deployment", request.storyId(),
+                deployment.runId(), request.componentId(),
+                "Recorded deployment to " + deployment.environment()
+                        + (deployment.version() == null ? "" : " version " + deployment.version())
+                        + " with " + deployment.evidence().name() + " evidence"
+                        + (deployment.runId() == null ? " (standalone)" : " (run-linked)"),
+                request, deployment);
+        audit.record(actor(auth), "DEPLOYMENT_RECORDED",
+                deployment.runId() == null
+                        ? "deployment:standalone" : "run:" + deployment.runId(),
+                deployment.environment() + ":" + deployment.evidence().name());
+        return ResponseEntity.status(HttpStatus.CREATED).body(deployment);
+    }
+
+    // ------------------------------------------------------------------
+    // Pure tools (local computation, no external calls; each use is
+    // recorded in ds_tool_runs with hashes only, optionally linked to a
+    // story/run/component via query parameters)
     // ------------------------------------------------------------------
 
     @PostMapping("/tools/contract-diff")
-    public ContractDiff.DiffResult contractDiff(Authentication auth,
-                                                @RequestBody ContractDiffRequest request) {
+    public ContractDiff.DiffResult contractDiff(
+            Authentication auth, @RequestBody ContractDiffRequest request,
+            @RequestParam(required = false) String storyId,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String componentId) {
         guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
         require(request != null, "request body is required");
-        return ContractDiff.compare(request.oldText(), request.newText());
+        ContractDiff.DiffResult result = ContractDiff.compare(request.oldText(), request.newText());
+        recordToolUse(auth, "swagger", "contract-diff", storyId, runId, componentId,
+                "Contract diff: " + result.breakingCount() + " breaking, "
+                        + result.nonBreakingCount() + " non-breaking changes",
+                request, result);
+        return result;
     }
 
     @PostMapping("/tools/postman-merge")
-    public PostmanSync.MergeResult postmanMerge(Authentication auth,
-                                                @RequestBody PostmanMergeRequest request) {
+    public PostmanSync.MergeResult postmanMerge(
+            Authentication auth, @RequestBody PostmanMergeRequest request,
+            @RequestParam(required = false) String storyId,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String componentId) {
         guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
         require(request != null, "request body is required");
-        return PostmanSync.merge(request.existingJson(), request.generatedJson());
+        PostmanSync.MergeResult result =
+                PostmanSync.merge(request.existingJson(), request.generatedJson());
+        recordToolUse(auth, "postman", "postman-merge", storyId, runId, componentId,
+                "Postman merge: " + result.added() + " added, " + result.updated()
+                        + " updated, " + result.preserved() + " preserved",
+                request, result);
+        return result;
     }
 
     @PostMapping("/tools/bdd-plan")
-    public BddReuse.Plan bddPlan(Authentication auth, @RequestBody BddPlanRequest request) {
+    public BddReuse.Plan bddPlan(
+            Authentication auth, @RequestBody BddPlanRequest request,
+            @RequestParam(required = false) String storyId,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String componentId) {
         guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
         require(request != null, "request body is required");
         List<String> steps = request.scenarioSteps() == null ? List.of() : request.scenarioSteps();
-        return BddReuse.plan(steps, request.featureContent(), request.stepDefinitionContent());
+        BddReuse.Plan result =
+                BddReuse.plan(steps, request.featureContent(), request.stepDefinitionContent());
+        recordToolUse(auth, "bdd", "bdd-plan", storyId, runId, componentId,
+                "BDD reuse plan: " + result.reusedCount() + " reused, " + result.newCount()
+                        + " new, " + result.duplicates().size() + " duplicate steps",
+                request, result);
+        return result;
     }
 
     @PostMapping("/tools/splunk-compare")
-    public SplunkComparison.Result splunkCompare(Authentication auth,
-                                                 @RequestBody SplunkCompareRequest request) {
+    public SplunkComparison.Result splunkCompare(
+            Authentication auth, @RequestBody SplunkCompareRequest request,
+            @RequestParam(required = false) String storyId,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String componentId) {
         guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
         require(request != null, "request body is required");
-        return SplunkComparison.compare(request.baseline(), request.current());
+        SplunkComparison.Result result =
+                SplunkComparison.compare(request.baseline(), request.current());
+        recordToolUse(auth, "splunk", "splunk-compare", storyId, runId, componentId,
+                "Splunk comparison verdict " + result.verdict()
+                        + "; " + result.newSignatures().size() + " new error signatures",
+                request, result);
+        return result;
     }
 
+    /**
+     * Build the Stylus context and coding-agent prompt package. Recorded as
+     * Stylus tool use (the same package is handed to the coding agent).
+     */
     @PostMapping("/tools/prompt")
-    public PromptResponse prompt(Authentication auth, @RequestBody PromptRequest request) {
+    public PromptResponse prompt(
+            Authentication auth, @RequestBody PromptRequest request,
+            @RequestParam(required = false) String storyId,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String componentId) {
         guard.require(auth, PlatformAccess.Permission.WORKSPACE_READ);
         require(request != null, "request body is required");
         PromptBuilder.Context context = new PromptBuilder.Context(
                 request.storyKey(), request.title(), request.description(),
                 request.acceptanceCriteria(), request.componentName(), request.repoUrl(),
                 request.featureBranch(), request.contractSummary(), request.standards());
-        return new PromptResponse(
+        PromptResponse result = new PromptResponse(
                 PromptBuilder.buildStylusContext(context),
                 PromptBuilder.buildCodingAgentPrompt(context));
+        recordToolUse(auth, "stylus", "prompt", storyId, runId, componentId,
+                "Generated Stylus context and coding-agent prompt package; no live call made",
+                request, result);
+        return result;
     }
 
     @PostMapping("/tools/resolve-branch")
     public ComponentRegistry.BranchResolution resolveBranch(
-            Authentication auth, @RequestBody ResolveBranchRequest request) {
+            Authentication auth, @RequestBody ResolveBranchRequest request,
+            @RequestParam(required = false) String storyId,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String componentId) {
         guard.require(auth, PlatformAccess.Permission.PIPELINE_READ);
         require(request != null, "request body is required");
-        return ComponentRegistry.resolveReleaseBranch(
+        ComponentRegistry.BranchResolution result = ComponentRegistry.resolveReleaseBranch(
                 request.pattern(), request.fixVersion(), request.existingBranches());
+        recordToolUse(auth, "github", "resolve-branch", storyId, runId, componentId,
+                result.exists()
+                        ? "Release branch exists: " + result.resolved()
+                        : "Release branch not found: " + result.resolved()
+                                + (result.suggestion() == null
+                                        ? "" : "; suggestion " + result.suggestion()),
+                request, result);
+        return result;
+    }
+
+    /**
+     * Record a tool use from a tool endpoint. Only the string representation
+     * is hashed by the service; the raw request/response is never stored.
+     */
+    private void recordToolUse(Authentication auth, String toolId, String action,
+                               String storyId, String runId, String componentId,
+                               String summary, Object input, Object output) {
+        ToolRun toolRun = service.recordToolRun(toolId, action, null, storyId, runId,
+                componentId, summary, String.valueOf(input), String.valueOf(output),
+                actor(auth));
+        audit.record(actor(auth), "TOOL_RUN_RECORDED", "tool:" + toolRun.toolId(),
+                toolRun.action() + ":" + toolRun.status());
     }
 
     // ------------------------------------------------------------------
